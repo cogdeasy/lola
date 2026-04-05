@@ -2,7 +2,7 @@
 // The Pack: multi-agent orchestration with a dog-themed UX.
 
 const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require('electron');
-const { spawn, execSync } = require('child_process');
+const { spawn, execSync, execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -86,9 +86,9 @@ function createWindow() {
   mainWindow = new BrowserWindow(windowOpts);
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  mainWindow.once('ready-to-show', () => {
+  mainWindow.once('ready-to-show', async () => {
     // Inject platform class so CSS can adapt (e.g. macOS traffic-light padding)
-    mainWindow.webContents.executeJavaScript(
+    await mainWindow.webContents.executeJavaScript(
       `document.body.classList.add('platform-${process.platform}')`
     );
     mainWindow.show();
@@ -210,7 +210,7 @@ ipcMain.on('devin-query', (event, prompt) => {
 
 ipcMain.handle('devin-session-list', async () => {
   try {
-    const output = execSync(`${DEVIN_BIN} list --format json`, {
+    const output = execFileSync(DEVIN_BIN, ['list', '--format', 'json'], {
       env: process.env, cwd: os.homedir(), timeout: 15000, encoding: 'utf-8',
     });
     return { ok: true, data: JSON.parse(output) };
@@ -219,7 +219,7 @@ ipcMain.handle('devin-session-list', async () => {
 
 ipcMain.handle('mcp-list', async () => {
   try {
-    const output = execSync(`${DEVIN_BIN} mcp list`, {
+    const output = execFileSync(DEVIN_BIN, ['mcp', 'list'], {
       env: process.env, cwd: os.homedir(), timeout: 15000, encoding: 'utf-8',
     });
     return { ok: true, data: output.trim() };
