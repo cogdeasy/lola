@@ -24,7 +24,7 @@ function resolveBin(envVal) {
   // If a bare name was given, resolve via which/where
   if (envVal) {
     try {
-      return execSync(`${WHICH_CMD} ${envVal}`, { encoding: 'utf-8' }).trim().split('\n')[0];
+      return execSync(`${WHICH_CMD} ${envVal}`, { encoding: 'utf-8' }).trim().split(/\r?\n/)[0];
     } catch {
       return envVal;
     }
@@ -32,7 +32,7 @@ function resolveBin(envVal) {
   // Auto-detect: try claude first, then devin
   for (const bin of ['claude', 'devin']) {
     try {
-      return execSync(`${WHICH_CMD} ${bin}`, { encoding: 'utf-8' }).trim().split('\n')[0];
+      return execSync(`${WHICH_CMD} ${bin}`, { encoding: 'utf-8' }).trim().split(/\r?\n/)[0];
     } catch {}
   }
   // Nothing found — return 'claude' so spawn error message is clear
