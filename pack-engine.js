@@ -1075,8 +1075,9 @@ class PackEngine extends EventEmitter {
       const proc = spawn(DEVIN_BIN, buildPrintArgs(prompt + retryHint), {
         env: { ...process.env },
         cwd: process.env.HOME,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
       });
+      proc.stdin.end();
 
       const chunks = [];
       proc.stdout.on('data', (d) => chunks.push(d.toString()));

@@ -1682,6 +1682,8 @@
         scheduleWatchRefresh(true);
         return;
       case 'fetch:assigned':
+        // Clear stale output from previous task so new task starts fresh
+        if (data.pup && data.pup.id) pupOutputBuffers[data.pup.id] = [];
         addActivity('\uD83C\uDFF7\uFE0F', `${data.pup.name} fetching: ${data.scent.title}`);
         break;
       case 'hunt:created':
