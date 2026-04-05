@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require(
 const { spawn, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { PackEngine, BREEDS, PUP_STATUS, SCENT_STATUS, HUNT_STATUS, BACKEND_NAME, IS_CLAUDE, DEVIN_BIN } = require('./pack-engine');
 
 // ---------------------------------------------------------------------------
@@ -15,9 +16,9 @@ const ICON_PATH = path.join(__dirname, 'assets', 'icon.icns');
 
 // Resolve MCP config: check Devin, Claude, and Claude alt paths
 const CONFIG_CANDIDATES = [
-  path.join(process.env.HOME, '.config', 'cognition', 'config.json'),
-  path.join(process.env.HOME, '.claude', 'config.json'),
-  path.join(process.env.HOME, '.config', 'claude', 'config.json'),
+  path.join(os.homedir(), '.config', 'cognition', 'config.json'),
+  path.join(os.homedir(), '.claude', 'config.json'),
+  path.join(os.homedir(), '.config', 'claude', 'config.json'),
 ];
 
 // ---------------------------------------------------------------------------
@@ -177,7 +178,7 @@ ipcMain.on('devin-query', (event, prompt) => {
     : ['-p', prompt];
   activeProcess = spawn(DEVIN_BIN, printArgs, {
     env: { ...process.env },
-    cwd: process.env.HOME,
+    cwd: os.homedir(),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   activeProcess.stdin.end();
@@ -210,7 +211,7 @@ ipcMain.on('devin-query', (event, prompt) => {
 ipcMain.handle('devin-session-list', async () => {
   try {
     const output = execSync(`${DEVIN_BIN} list --format json`, {
-      env: process.env, cwd: process.env.HOME, timeout: 15000, encoding: 'utf-8',
+      env: process.env, cwd: os.homedir(), timeout: 15000, encoding: 'utf-8',
     });
     return { ok: true, data: JSON.parse(output) };
   } catch (err) { return { ok: false, error: err.message }; }
@@ -219,7 +220,7 @@ ipcMain.handle('devin-session-list', async () => {
 ipcMain.handle('mcp-list', async () => {
   try {
     const output = execSync(`${DEVIN_BIN} mcp list`, {
-      env: process.env, cwd: process.env.HOME, timeout: 15000, encoding: 'utf-8',
+      env: process.env, cwd: os.homedir(), timeout: 15000, encoding: 'utf-8',
     });
     return { ok: true, data: output.trim() };
   } catch (err) { return { ok: false, error: err.message }; }

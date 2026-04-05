@@ -7,6 +7,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
+const os = require('os');
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -37,7 +38,7 @@ function resolveBin(envVal) {
 }
 
 const DEVIN_BIN = resolveBin(process.env.LOLA_DEVIN_BIN);
-const PACK_DIR = process.env.LOLA_PACK_DIR || path.join(process.env.HOME, '.lola', 'pack');
+const PACK_DIR = process.env.LOLA_PACK_DIR || path.join(os.homedir(), '.lola', 'pack');
 const DB_PATH = path.join(PACK_DIR, 'pack.json');
 
 // Detect CLI type: Claude Code uses `-p "prompt"`, Devin uses `-p -- prompt`
@@ -221,7 +222,7 @@ class PackEngine extends EventEmitter {
       conversation: [],  // {role:'user'|'pup', text, timestamp}
       createdAt: new Date().toISOString(),
       lastActiveAt: null,
-      workDir: opts.workDir || process.env.HOME,
+      workDir: opts.workDir || os.homedir(),
       outputTail: [],
     };
 
@@ -1074,7 +1075,7 @@ class PackEngine extends EventEmitter {
     return new Promise((resolve, reject) => {
       const proc = spawn(DEVIN_BIN, buildPrintArgs(prompt + retryHint), {
         env: { ...process.env },
-        cwd: process.env.HOME,
+        cwd: os.homedir(),
         stdio: ['pipe', 'pipe', 'pipe'],
       });
       proc.stdin.end();
