@@ -13,6 +13,7 @@
   let selectedPupId = null;
   let activityLog = [];
   let refreshTimer = null;
+  const pupOutputBuffers = {};  // { pupId: [text chunks] } — persists across view switches
 
   // Konami code
   const KONAMI = [
@@ -911,14 +912,18 @@
     if (pup.status === 'hunting' && pup.currentScent && !pupChatStreaming) {
       const scentRes = await window.lola.getScent(pup.currentScent);
       const scentTitle = scentRes.ok ? scentRes.data.title : 'task';
-      // Get existing output buffer
+      // Get existing output — prefer client-side buffer (has everything), fall back to server
       let existingOutput = '';
-      try {
-        const outputRes = await window.lola.getPupOutput(pup.id);
-        if (outputRes.ok && Array.isArray(outputRes.data)) {
-          existingOutput = outputRes.data.join('');
-        }
-      } catch {}
+      if (pupOutputBuffers[pup.id] && pupOutputBuffers[pup.id].length > 0) {
+        existingOutput = pupOutputBuffers[pup.id].join('');
+      } else {
+        try {
+          const outputRes = await window.lola.getPupOutput(pup.id);
+          if (outputRes.ok && Array.isArray(outputRes.data)) {
+            existingOutput = outputRes.data.join('');
+          }
+        } catch {}
+      }
 
       pupDMessages.innerHTML = `
         <div class="pup-live-output">
@@ -1642,15 +1647,18 @@
         addActivity('\u274C', `Error: ${data.error}`);
         break;
       case 'pup:output':
-        // Stream live output into the pup detail view
+        // Always buffer output regardless of current view
+        if (!pupOutputBuffers[data.pupId]) pupOutputBuffers[data.pupId] = [];
+        pupOutputBuffers[data.pupId].push(data.text);
+        if (pupOutputBuffers[data.pupId].length > 1000) pupOutputBuffers[data.pupId].shift();
+
+        // Stream live output into the pup detail view if visible
         if (selectedPupId === data.pupId && currentView === 'pup') {
-          // Try the live stream panel first (task hunting)
           const liveStream = document.getElementById('pup-live-stream');
           if (liveStream) {
             liveStream.textContent += data.text;
             liveStream.scrollTop = liveStream.scrollHeight;
           }
-          // Also try the chat streaming bubble (chatPup)
           const streamText = document.getElementById('pup-streaming-text');
           if (streamText) {
             streamText.textContent += data.text;

@@ -5,29 +5,32 @@ const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require(
 const { spawn, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const { PackEngine, BREEDS, PUP_STATUS, SCENT_STATUS, HUNT_STATUS, BACKEND_NAME, IS_CLAUDE } = require('./pack-engine');
+const { PackEngine, BREEDS, PUP_STATUS, SCENT_STATUS, HUNT_STATUS, BACKEND_NAME, IS_CLAUDE, DEVIN_BIN } = require('./pack-engine');
 
 // ---------------------------------------------------------------------------
 // Paths & environment
 // ---------------------------------------------------------------------------
 
-const DEVIN_BIN = process.env.LOLA_DEVIN_BIN || '/Users/deasy/.local/bin/devin';
 const ICON_PATH = path.join(__dirname, 'assets', 'icon.icns');
-const DEVIN_CONFIG = path.join(process.env.HOME, '.config', 'cognition', 'config.json');
 
-const EXTRA_PATHS = [
-  '/Users/deasy/.local/bin',
-  '/Users/deasy/.nvm/versions/node/v20.20.0/bin',
+// Resolve MCP config: check Devin, Claude, and Claude alt paths
+const CONFIG_CANDIDATES = [
+  path.join(process.env.HOME, '.config', 'cognition', 'config.json'),
+  path.join(process.env.HOME, '.claude', 'config.json'),
+  path.join(process.env.HOME, '.config', 'claude', 'config.json'),
 ];
-process.env.PATH = EXTRA_PATHS.join(':') + ':' + (process.env.PATH || '');
 
 // ---------------------------------------------------------------------------
 // MCP config helper
 // ---------------------------------------------------------------------------
 
 function readDevinConfig() {
-  try { return JSON.parse(fs.readFileSync(DEVIN_CONFIG, 'utf-8')); }
-  catch { return {}; }
+  for (const cfgPath of CONFIG_CANDIDATES) {
+    try {
+      return JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+    } catch {}
+  }
+  return {};
 }
 
 function getMcpEnv(serverName) {
@@ -51,17 +54,15 @@ let pack = null;
 function createWindow() {
   const icon = nativeImage.createFromPath(ICON_PATH);
 
-  mainWindow = new BrowserWindow({
+  const isMac = process.platform === 'darwin';
+
+  const windowOpts = {
     width: 1200,
     height: 780,
     minWidth: 800,
     minHeight: 500,
     resizable: true,
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 20 },
     backgroundColor: '#0a0a0a',
-    vibrancy: 'under-window',
-    visualEffectState: 'active',
     icon,
     show: false,
     webPreferences: {
@@ -70,10 +71,26 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: false,
     },
-  });
+  };
+
+  // macOS-only window chrome
+  if (isMac) {
+    windowOpts.titleBarStyle = 'hiddenInset';
+    windowOpts.trafficLightPosition = { x: 16, y: 20 };
+    windowOpts.vibrancy = 'under-window';
+    windowOpts.visualEffectState = 'active';
+  }
+
+  mainWindow = new BrowserWindow(windowOpts);
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    // Inject platform class so CSS can adapt (e.g. macOS traffic-light padding)
+    mainWindow.webContents.executeJavaScript(
+      `document.body.classList.add('platform-${process.platform}')`
+    );
+    mainWindow.show();
+  });
   mainWindow.on('closed', () => { mainWindow = null; });
   if (app.dock) app.dock.setIcon(icon);
 }
@@ -156,12 +173,13 @@ ipcMain.on('devin-query', (event, prompt) => {
 
   const printArgs = IS_CLAUDE
     ? ['-p', prompt, '--output-format', 'stream-json', '--verbose']
-    : ['-p', '--', prompt];
+    : ['-p', prompt];
   activeProcess = spawn(DEVIN_BIN, printArgs, {
     env: { ...process.env },
     cwd: process.env.HOME,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
+  activeProcess.stdin.end();
 
   const { parseStreamJson } = require('./pack-engine');
   const onData = (data) => {
@@ -181,7 +199,9 @@ ipcMain.on('devin-query', (event, prompt) => {
 
   activeProcess.on('error', (err) => {
     activeProcess = null;
-    if (!event.sender.isDestroyed()) event.sender.send('devin-response-done', { code: 1, error: err.message });
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('devin-response-done', { code: 1, error: err.message });
+    }
   });
 });
 
@@ -355,7 +375,7 @@ ipcMain.handle('pack:breeds', async () => {
 });
 
 ipcMain.handle('pack:backend', async () => {
-  return { ok: true, data: { name: BACKEND_NAME, bin: DEVIN_BIN, isClaude: IS_CLAUDE } };
+  return { ok: true, data: { name: BACKEND_NAME, bin: DEVIN_BIN, isClaude: IS_CLAUDE, platform: process.platform } };
 });
 
 // -- Restart / Recovery --
