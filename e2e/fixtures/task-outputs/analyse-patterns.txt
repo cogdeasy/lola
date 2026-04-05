@@ -1,0 +1,25 @@
+Analysing combined route and platform data...
+
+Cross-referencing upstream findings:
+  - 9 route options identified by route research
+  - 23+ bookable options within £800-900 from platform comparison
+
+Price pattern analysis:
+  Cheapest days to fly: Tuesday, Wednesday outbound; Monday, Tuesday return
+  Price delta: midweek saves £40-80 vs weekend departures
+  Booking window: 3-6 weeks out is optimal (current trend: prices declining)
+  Avoid: Golden Week (late Apr-early May), summer school holidays
+
+Airline value ranking within £800-900:
+  1. ANA direct £820 — best overall value (direct, full service, good baggage)
+  2. Emirates via DXB £835 — excellent layover experience, competitive price
+  3. BA direct £849 — convenient but no seat selection included
+  4. Qatar via DOH £803 — cheapest but longer transit (4hr layover)
+  5. Finnair via HEL £850 — short layover (2hr) but tight connection
+
+Direct vs aggregator:
+  Booking direct saves £0-15 on average but adds flexibility for changes
+  Aggregators occasionally find £20-30 cheaper fares on less popular dates
+  Recommendation: book direct for the top picks (ANA, Emirates, BA)
+
+Analysis complete. Clear winner is ANA at £820 for direct service.

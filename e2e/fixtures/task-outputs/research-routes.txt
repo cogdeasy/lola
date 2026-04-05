@@ -1,0 +1,26 @@
+Searching for London to Tokyo flight routes...
+Checking LHR, LGW, and STN departure airports.
+Found 14 airlines operating London–Tokyo routes.
+
+Direct flights:
+  British Airways LHR → HND — from £849 return
+  ANA (All Nippon) LHR → HND — from £820 return
+  JAL LHR → NRT — from £870 return
+
+1-stop via Middle East:
+  Emirates LHR → DXB → NRT — from £750 (often £800-880 in peak)
+  Qatar Airways LHR → DOH → NRT — from £790
+  Etihad LHR → AUH → NRT — from £810
+
+1-stop via Europe:
+  Turkish Airlines LHR → IST → NRT — from £680-820
+  Finnair LHR → HEL → NRT — from £760-850
+  KLM LHR → AMS → NRT — from £800-900
+
+Key findings:
+- Direct flights fit the £800-900 budget but with limited date flexibility
+- 1-stop Middle East routes offer best value in the target range
+- Turkish Airlines is cheapest overall but 14hr layover in IST common
+- Best availability: midweek departures, avoiding school holidays
+
+Route research complete. 9 viable options identified in the £800-900 range.

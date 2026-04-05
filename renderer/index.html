@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'">
+  <title>Lola</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Draggable title bar -->
+  <div id="titlebar">
+    <span class="title-text">Lola</span>
+    <div class="titlebar-center">
+      <div class="title-status" id="status-indicator">
+        <span class="status-dot"></span>
+        <span class="status-text">ready</span>
+      </div>
+      <span class="backend-badge" id="backend-badge"></span>
+    </div>
+    <div class="titlebar-right">
+      <div class="pack-stats-mini" id="pack-stats-mini">
+        <!-- filled by JS -->
+      </div>
+      <button id="view-toggle" class="titlebar-btn" data-view="chat" title="Switch view (Cmd+1/2/3)">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <rect x="1" y="2" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.2" fill="none"/>
+          <line x1="10" y1="2" x2="10" y2="14" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main layout with three views -->
+  <div id="main-layout">
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- VIEW 1: Chat (Lola direct / alpha) -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <div id="view-chat" class="view active">
+      <div class="chat-area">
+        <div id="welcome" class="welcome-screen">
+          <img class="welcome-icon" src="lola-icon@2x.png" alt="Lola" draggable="false">
+          <h1>Lola</h1>
+          <p class="welcome-subtitle">Pack leader. Agent orchestrator.</p>
+          <div class="welcome-hints">
+            <button class="hint-chip" data-prompt="What can you help me with?">What can you do?</button>
+            <button class="hint-chip" data-action="new-hunt">Start a hunt</button>
+            <button class="hint-chip" data-action="show-pack">Show the pack</button>
+          </div>
+        </div>
+        <div id="messages" class="messages-container" style="display:none;"></div>
+      </div>
+      <div id="input-area">
+        <div class="input-wrapper">
+          <textarea id="prompt-input" placeholder="Talk to Lola, or use commands: hunt, fetch, pack, vet..." rows="1" autofocus></textarea>
+          <button id="send-btn" class="send-button" aria-label="Send">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M3 13L13 8L3 3V7L9 8L3 9V13Z" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- VIEW 2: The Watch (pack dashboard) -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <div id="view-watch" class="view">
+
+      <!-- Top stats bar -->
+      <div class="watch-stats" id="watch-stats">
+        <div class="stat-card">
+          <div class="stat-value" id="stat-active">0</div>
+          <div class="stat-label">Hunting</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-idle">0</div>
+          <div class="stat-label">In Kennel</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-howling">0</div>
+          <div class="stat-label">Howling</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-hunts">0</div>
+          <div class="stat-label">Active Hunts</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="stat-completed">0</div>
+          <div class="stat-label">Scents Found</div>
+        </div>
+        <div class="stat-card stat-card-action" id="btn-unleash" title="Auto-decompose a big goal into parallel tasks">
+          <div class="stat-value">&#x1F3AF;</div>
+          <div class="stat-label">Unleash</div>
+        </div>
+        <div class="stat-card stat-card-action" id="btn-split-view" title="View all active pups side-by-side">
+          <div class="stat-value">&#x25A3;</div>
+          <div class="stat-label">Split View</div>
+        </div>
+      </div>
+
+      <!-- Two-column watch + context sidebar -->
+      <div class="watch-body">
+        <div class="watch-columns">
+
+          <!-- Left: The Pack -->
+          <div class="watch-col" id="watch-pack">
+            <div class="watch-col-header">
+              <span class="watch-col-title">The Pack</span>
+              <button class="watch-action-btn" id="btn-new-pup" title="Add pup">+</button>
+            </div>
+            <div class="watch-col-body" id="pup-list">
+              <div class="watch-empty">No pups yet. Create one to get started.</div>
+            </div>
+          </div>
+
+          <!-- Right: Tasks, Hunts & Activity -->
+          <div class="watch-col" id="watch-hunts">
+            <div class="watch-col-header">
+              <span class="watch-col-title">Tasks</span>
+            </div>
+            <div class="watch-col-body" id="scent-list">
+              <div class="watch-empty">No tasks yet.</div>
+            </div>
+            <div class="watch-col-header" style="margin-top: 4px;">
+              <span class="watch-col-title">Hunts</span>
+              <button class="watch-action-btn" id="btn-new-hunt" title="New hunt">+</button>
+            </div>
+            <div class="watch-col-body" id="hunt-list">
+              <div class="watch-empty">No hunts yet. Start one from chat.</div>
+            </div>
+            <!-- Activity feed -->
+            <div class="watch-col-header" style="margin-top: 4px;">
+              <span class="watch-col-title">Activity</span>
+            </div>
+            <div class="watch-col-body activity-feed" id="activity-feed">
+              <div class="watch-empty">Waiting for pack activity...</div>
+            </div>
+            <!-- Bones (checkpoints) -->
+            <div class="watch-col-header" style="margin-top: 4px;">
+              <span class="watch-col-title">Bones</span>
+            </div>
+            <div class="watch-col-body" id="bone-list">
+              <div class="watch-empty">No bones buried yet.</div>
+            </div>
+            <!-- Barks (inter-agent messages) -->
+            <div class="watch-col-header" style="margin-top: 4px;">
+              <span class="watch-col-title">Barks</span>
+            </div>
+            <div class="watch-col-body" id="bark-list">
+              <div class="watch-empty">No barks yet.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Context panel (collapsible right sidebar) -->
+        <div class="watch-context-panel" id="context-panel">
+          <div class="watch-col-header">
+            <span class="watch-col-title">Context</span>
+            <button class="watch-action-btn" id="btn-refresh-context" title="Refresh">&#x21BB;</button>
+          </div>
+          <div class="context-section" id="ctx-slack">
+            <div class="context-section-title">Slack</div>
+            <div class="context-section-body" id="ctx-slack-body">
+              <div class="watch-empty">Not connected</div>
+            </div>
+          </div>
+          <div class="context-section" id="ctx-granola">
+            <div class="context-section-title">Granola</div>
+            <div class="context-section-body" id="ctx-granola-body">
+              <div class="watch-empty">Not connected</div>
+            </div>
+          </div>
+          <div class="context-section" id="ctx-notion">
+            <div class="context-section-title">Notion</div>
+            <div class="context-section-body" id="ctx-notion-body">
+              <div class="watch-empty">Not connected</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- VIEW 3: Pup Detail — Chat Interface -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <div id="view-pup" class="view">
+      <div class="pup-detail">
+        <div class="pup-detail-header">
+          <button class="back-btn" id="pup-back">&larr; Pack</button>
+          <div class="pup-identity">
+            <span class="pup-breed-icon" id="pup-d-icon"></span>
+            <span class="pup-detail-name" id="pup-d-name"></span>
+            <span class="pup-detail-breed" id="pup-d-breed"></span>
+            <span class="pup-status-badge" id="pup-d-status"></span>
+          </div>
+          <div class="pup-actions" id="pup-d-actions"></div>
+        </div>
+        <!-- Chat messages area -->
+        <div class="pup-chat-messages" id="pup-d-messages">
+          <!-- messages rendered by JS -->
+        </div>
+        <!-- Chat input -->
+        <div class="pup-chat-input-wrap" id="pup-d-input-area">
+          <textarea id="pup-d-input" class="pup-chat-input" placeholder="Send a message..." rows="1"></textarea>
+          <button id="pup-d-send" class="pup-send-btn" title="Send">&#x2191;</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- VIEW 4: Split View — Multiple pup chats side-by-side -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <div id="view-split" class="view">
+      <div class="split-header">
+        <button class="back-btn" id="split-back">&larr; Watch</button>
+        <span class="split-title">Pack View</span>
+        <div class="split-actions">
+          <button class="btn btn-secondary btn-sm" id="split-select-all">All Active</button>
+        </div>
+      </div>
+      <div class="split-grid" id="split-grid">
+        <!-- filled by JS: 2-4 mini pup chat panels -->
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════════ -->
+  <!-- Modals -->
+  <!-- ════════════════════════════════════════════════════════════════ -->
+
+  <!-- New Hunt modal -->
+  <div class="modal-overlay" id="modal-hunt" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title">Start a Hunt</span>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="modal-label">What should the pack work on?</label>
+        <input type="text" class="modal-input" id="hunt-title-input" placeholder="e.g. Build authentication system">
+        <label class="modal-label">Break it into tasks (one per line)</label>
+        <textarea class="modal-textarea" id="hunt-scents-input" rows="5" placeholder="Research OAuth providers&#10;Implement JWT middleware&#10;Write auth tests&#10;Add login UI"></textarea>
+        <label class="modal-label">Auto-assign pups?</label>
+        <div class="modal-toggle-row">
+          <label class="toggle">
+            <input type="checkbox" id="hunt-auto-assign" checked>
+            <span class="toggle-slider"></span>
+          </label>
+          <span class="toggle-label">Lola picks the best pup for each task</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="hunt-submit">Start Hunt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Decompose modal — big goal auto-split -->
+  <div class="modal-overlay" id="modal-decompose" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title">Unleash the Pack</span>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="modal-label">Describe the big goal</label>
+        <textarea class="modal-textarea" id="decompose-input" rows="4" placeholder="e.g. Build a REST API with auth, rate limiting, tests, and deploy to AWS"></textarea>
+        <p class="modal-hint">Lola will break this into parallel subtasks and spawn a pup for each one.</p>
+        <div id="decompose-status" class="decompose-status" style="display:none;">
+          <div class="spinner"></div>
+          <span>Lola is planning the hunt...</span>
+        </div>
+        <div id="decompose-review" class="decompose-review" style="display:none;">
+          <label class="modal-label">Proposed tasks</label>
+          <div id="decompose-review-list" class="review-task-list"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="decompose-submit">Unleash</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Pup modal -->
+  <div class="modal-overlay" id="modal-pup" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title">Send a Pup to Work</span>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="modal-label">What should the pup do?</label>
+        <textarea class="modal-textarea" id="pup-task-input" rows="3" placeholder="e.g. Retrieve Slack content from #c-hsbc and summarise the last 24 hours"></textarea>
+        <label class="modal-label">Breed (specialty)</label>
+        <div class="breed-grid" id="breed-grid">
+          <!-- filled by JS -->
+        </div>
+        <label class="modal-label">Name (optional)</label>
+        <input type="text" class="modal-input" id="pup-name-input" placeholder="Auto-assigned if blank">
+        <div class="modal-toggle-row" style="margin-top: 12px;">
+          <label class="toggle">
+            <input type="checkbox" id="pup-autonomous">
+            <span class="toggle-slider"></span>
+          </label>
+          <span class="toggle-label">Autonomous mode — auto-approve all tool calls</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="pup-submit">Send Pup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div class="lola-toast-container" id="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

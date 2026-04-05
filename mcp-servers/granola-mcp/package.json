@@ -1,0 +1,10 @@
+{
+  "name": "granola-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Granola meeting notes API",
+  "type": "module",
+  "main": "index.js",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1"
+  }
+}

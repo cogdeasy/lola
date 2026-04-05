@@ -1,0 +1,24 @@
+{
+  "name": "lola",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:claude": "LOLA_DEVIN_BIN=claude electron .",
+    "start:devin": "LOLA_DEVIN_BIN=devin electron .",
+    "dev": "electron . --dev",
+    "test:e2e": "npx playwright test --config e2e/playwright.config.js",
+    "test:e2e:claude": "LOLA_DEVIN_BIN=claude npx playwright test --config e2e/playwright.config.js --timeout 600000",
+    "test:e2e:devin": "LOLA_DEVIN_BIN=devin npx playwright test --config e2e/playwright.config.js --timeout 600000",
+    "demo": "LOLA_DEVIN_BIN=./e2e/mock-devin.js LOLA_PACK_DIR=/tmp/lola-demo npx playwright test --config e2e/playwright.config.js --headed --timeout 120000"
+  },
+  "author": "Lola",
+  "license": "MIT",
+  "description": "Your Devin-powered companion",
+  "devDependencies": {
+    "@electron/packager": "^18.4.4",
+    "@playwright/test": "^1.59.1",
+    "electron": "^41.0.0",
+    "playwright": "^1.59.1"
+  }
+}

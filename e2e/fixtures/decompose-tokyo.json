@@ -1,0 +1,6 @@
+{"tasks":[
+  {"title":"Research Tokyo flight routes","description":"Find all airlines flying London to Tokyo, identify route options (direct, 1-stop via Middle East/Europe hubs), and list typical price ranges for economy class in the £800-900 GBP budget range.","breed":"retriever","dependsOn":[]},
+  {"title":"Compare booking platforms","description":"Check Skyscanner, Google Flights, Kayak, and airline direct sites for London-Tokyo flights. Filter for £800-900 GBP range. Note dates with best availability and lowest fares.","breed":"retriever","dependsOn":[]},
+  {"title":"Analyse price patterns and timing","description":"Using data from route research and platform comparison, identify the cheapest travel dates, best airlines, and whether booking direct or via aggregator saves money within the £800-900 GBP budget.","breed":"shepherd","dependsOn":[0,1]},
+  {"title":"Compile final recommendations","description":"Create a ranked list of top 5 flight options with prices, airlines, dates, booking links, and any caveats (baggage, layover duration). Format as a clear summary the user can act on immediately.","breed":"pointer","dependsOn":[2]}
+]}

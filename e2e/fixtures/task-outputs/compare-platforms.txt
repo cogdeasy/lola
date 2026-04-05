@@ -1,0 +1,25 @@
+Checking major booking platforms for London → Tokyo flights...
+
+Skyscanner:
+  Best price found: £789 (Turkish Airlines, 1 stop IST, May dates)
+  Within budget (£800-900): 23 options across 6 airlines
+  Cheapest direct: BA at £849 (Tue/Wed departures)
+
+Google Flights:
+  Price tracking enabled for LHR-TYO corridor
+  Best price found: £803 (Qatar Airways, 1 stop DOH)
+  Direct BA: £849-£895 depending on dates
+  Price trend: ↓ declining — book within 2 weeks for best rates
+
+Kayak:
+  Flexible date search shows £820-£880 band is the sweet spot
+  Best deal: ANA direct £820 (selected Tuesdays in May/June)
+  Hack fare: £785 via separate bookings (LHR-IST + IST-NRT)
+
+Airline direct sites:
+  BA.com: £849 direct, includes 23kg checked bag
+  ANA.co.uk: £820 direct, includes 23kg checked bag + seat selection
+  Emirates.com: £835 via Dubai, 2hr layover, includes meal + lounge
+  JAL.co.uk: £870 direct, premium economy upgrade available for +£180
+
+Platform comparison complete. ANA direct at £820 and Emirates via DXB at £835 are best value.
