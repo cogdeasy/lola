@@ -63,46 +63,44 @@ function buildPrintArgs(prompt, opts = {}) {
 }
 
 /**
- * Parse a chunk of stream-json output from Claude Code.
- * Extracts human-readable text from the JSON event stream.
+ * Create a stream-json parser with its own remainder buffer.
+ * Each call site (pup, chat session, main query) should create its own
+ * parser instance so concurrent streams don't corrupt each other.
  */
-// Buffer for incomplete JSON lines split across TCP chunks
-let _parseRemainder = '';
-
-function parseStreamJson(raw) {
-  const input = _parseRemainder + raw;
-  const lines = input.split('\n');
-  // Last element may be incomplete — save for next chunk
-  _parseRemainder = lines.pop() || '';
-  const parts = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const evt = JSON.parse(trimmed);
-      if (evt.type === 'assistant' && evt.message?.content) {
-        for (const block of evt.message.content) {
-          if (block.type === 'text' && block.text) parts.push(block.text);
-          if (block.type === 'tool_use') parts.push(`\n[${block.name}] ${JSON.stringify(block.input).slice(0, 200)}\n`);
+function createStreamJsonParser() {
+  let remainder = '';
+  return function parseStreamJson(raw) {
+    const input = remainder + raw;
+    const lines = input.split('\n');
+    // Last element may be incomplete — save for next chunk
+    remainder = lines.pop() || '';
+    const parts = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const evt = JSON.parse(trimmed);
+        if (evt.type === 'assistant' && evt.message?.content) {
+          for (const block of evt.message.content) {
+            if (block.type === 'text' && block.text) parts.push(block.text);
+            if (block.type === 'tool_use') parts.push(`\n[${block.name}] ${JSON.stringify(block.input).slice(0, 200)}\n`);
+          }
+        } else if (evt.type === 'tool_result') {
+          const content = evt.content || '';
+          if (typeof content === 'string' && content.length > 0) {
+            parts.push(`  → ${content.slice(0, 500)}\n`);
+          }
+        } else if (evt.type === 'result' && evt.result) {
+          parts.push(evt.result);
         }
-      } else if (evt.type === 'tool_result') {
-        const content = evt.content || '';
-        if (typeof content === 'string' && content.length > 0) {
-          parts.push(`  → ${content.slice(0, 500)}\n`);
-        }
-      } else if (evt.type === 'result' && evt.result) {
-        parts.push(evt.result);
+      } catch {
+        // Unparseable line — pass through just this line, continue processing rest
+        parts.push(trimmed);
       }
-    } catch {
-      // Unparseable line — pass through just this line, continue processing rest
-      parts.push(trimmed);
     }
-  }
-  return parts.join('');
+    return parts.join('');
+  };
 }
-
-// Reset parser state (call between sessions)
-function resetParseState() { _parseRemainder = ''; }
 
 const BREEDS = {
   retriever: { emoji: '🦮', role: 'Research & data', desc: 'Fetches info, reads docs, gathers context' },
@@ -475,10 +473,11 @@ class PackEngine extends EventEmitter {
 
     this.processes.set(pup.id, { proc, startedAt: Date.now() });
 
+    const parseChunk = IS_CLAUDE ? createStreamJsonParser() : null;
     const onData = (data) => {
       const raw = data.toString();
       rawBuf.push(raw);
-      const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
+      const text = parseChunk ? parseChunk(raw) : raw;
       if (!text) return;
       outputBuf.push(text);
       if (outputBuf.length > 1000) outputBuf.shift();
@@ -649,14 +648,17 @@ class PackEngine extends EventEmitter {
     });
     proc.stdin.end();
 
+    // Register process entry first to avoid race with error handler
     const outputBuf = [];
     const rawBuf = [];
     this.outputBuffers.set(pupId, outputBuf);
+    this.processes.set(pupId, { proc, startedAt: Date.now() });
 
+    const parseChunk = IS_CLAUDE ? createStreamJsonParser() : null;
     const onData = (data) => {
       const raw = data.toString();
       rawBuf.push(raw);
-      const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
+      const text = parseChunk ? parseChunk(raw) : raw;
       if (!text) return;
       outputBuf.push(text);
       if (outputBuf.length > 200) outputBuf.shift();
@@ -705,7 +707,7 @@ class PackEngine extends EventEmitter {
       this.emit('pup:chat:done', { pupId, code: 1, error: err.message, response: '' });
     });
 
-    this.processes.set(pupId, { proc, startedAt: Date.now() });
+    // Already registered above before event handlers
     pup.status = PUP_STATUS.HUNTING;
     pup.lastActiveAt = new Date().toISOString();
     this.save();
@@ -1365,6 +1367,5 @@ module.exports = {
   BACKEND_NAME,
   IS_CLAUDE,
   DEVIN_BIN,
-  parseStreamJson,
-  resetParseState,
+  createStreamJsonParser,
 };

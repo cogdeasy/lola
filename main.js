@@ -181,11 +181,12 @@ ipcMain.on('devin-query', (event, prompt) => {
   });
   activeProcess.stdin.end();
 
-  const { parseStreamJson } = require('./pack-engine');
+  const { createStreamJsonParser } = require('./pack-engine');
+  const parseChunk = IS_CLAUDE ? createStreamJsonParser() : null;
   const onData = (data) => {
     if (!event.sender.isDestroyed()) {
       const raw = data.toString();
-      const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
+      const text = parseChunk ? parseChunk(raw) : raw;
       if (text) event.sender.send('devin-response-chunk', text);
     }
   };
