@@ -36,7 +36,7 @@ export LOLA_DEVIN_BIN=/usr/local/bin/claude
 
 ### Pack directory
 
-Pup state is persisted to disk. By default it uses `~/.lola-pack`. Override with:
+Pup state is persisted to disk. By default it uses `~/.lola/pack`. Override with:
 
 ```bash
 export LOLA_PACK_DIR=/path/to/pack/data

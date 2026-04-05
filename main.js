@@ -27,7 +27,8 @@ const CONFIG_CANDIDATES = [
 function readDevinConfig() {
   for (const cfgPath of CONFIG_CANDIDATES) {
     try {
-      return JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8'));
+      if (cfg.mcpServers) return cfg;
     } catch {}
   }
   return {};
