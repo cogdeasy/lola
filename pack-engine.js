@@ -16,13 +16,15 @@ const os = require('os');
 const { execSync } = require('child_process');
 
 // Resolve CLI binary: accept bare names ('claude', 'devin'), env override, or auto-detect
+const WHICH_CMD = process.platform === 'win32' ? 'where' : 'which';
+
 function resolveBin(envVal) {
   // If explicitly set to a path, use as-is
   if (envVal && (envVal.includes('/') || envVal.includes('\\'))) return envVal;
-  // If a bare name was given, resolve via which
+  // If a bare name was given, resolve via which/where
   if (envVal) {
     try {
-      return execSync(`which ${envVal}`, { encoding: 'utf-8' }).trim();
+      return execSync(`${WHICH_CMD} ${envVal}`, { encoding: 'utf-8' }).trim().split('\n')[0];
     } catch {
       return envVal;
     }
@@ -30,7 +32,7 @@ function resolveBin(envVal) {
   // Auto-detect: try claude first, then devin
   for (const bin of ['claude', 'devin']) {
     try {
-      return execSync(`which ${bin}`, { encoding: 'utf-8' }).trim();
+      return execSync(`${WHICH_CMD} ${bin}`, { encoding: 'utf-8' }).trim().split('\n')[0];
     } catch {}
   }
   // Nothing found — return 'claude' so spawn error message is clear
