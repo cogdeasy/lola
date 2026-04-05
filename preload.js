@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('lola', {
   query: (prompt) => ipcRenderer.send('devin-query', prompt),
   onResponseChunk: (cb) => ipcRenderer.on('devin-response-chunk', (_, d) => cb(d)),
   onResponseDone: (cb) => ipcRenderer.on('devin-response-done', (_, d) => cb(d)),
-  onResponseError: (cb) => ipcRenderer.on('devin-response-error', (_, d) => cb(d)),
+  // onResponseError removed — errors now surface through onResponseDone with error field
   listSessions: () => ipcRenderer.invoke('devin-session-list'),
   listMcp: () => ipcRenderer.invoke('mcp-list'),
 

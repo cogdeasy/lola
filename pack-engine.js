@@ -7,28 +7,40 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
+const os = require('os');
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 
-// Resolve CLI binary: accept bare names ('claude', 'devin'), env override, or default
+// Resolve CLI binary: accept bare names ('claude', 'devin'), env override, or auto-detect
+const WHICH_CMD = process.platform === 'win32' ? 'where' : 'which';
+
 function resolveBin(envVal) {
-  if (!envVal) return '/Users/deasy/.local/bin/devin';
-  // If it's already an absolute/relative path, use as-is
-  if (envVal.includes('/') || envVal.includes('\\')) return envVal;
-  // Bare name — resolve via which
-  try {
-    return execSync(`which ${envVal}`, { encoding: 'utf-8' }).trim();
-  } catch {
-    return envVal; // Fall through, will fail at spawn time with a clear error
+  // If explicitly set to a path, use as-is
+  if (envVal && (envVal.includes('/') || envVal.includes('\\'))) return envVal;
+  // If a bare name was given, resolve via which/where
+  if (envVal) {
+    try {
+      return execFileSync(WHICH_CMD, [envVal], { encoding: 'utf-8' }).trim().split(/\r?\n/)[0];
+    } catch {
+      return envVal;
+    }
   }
+  // Auto-detect: try claude first, then devin
+  for (const bin of ['claude', 'devin']) {
+    try {
+      return execFileSync(WHICH_CMD, [bin], { encoding: 'utf-8' }).trim().split(/\r?\n/)[0];
+    } catch {}
+  }
+  // Nothing found — return 'claude' so spawn error message is clear
+  return 'claude';
 }
 
 const DEVIN_BIN = resolveBin(process.env.LOLA_DEVIN_BIN);
-const PACK_DIR = process.env.LOLA_PACK_DIR || path.join(process.env.HOME, '.lola', 'pack');
+const PACK_DIR = process.env.LOLA_PACK_DIR || path.join(os.homedir(), '.lola', 'pack');
 const DB_PATH = path.join(PACK_DIR, 'pack.json');
 
 // Detect CLI type: Claude Code uses `-p "prompt"`, Devin uses `-p -- prompt`
@@ -48,41 +60,49 @@ function buildPrintArgs(prompt, opts = {}) {
     // Use stream-json for real-time output visibility
     args.push('-p', prompt, '--output-format', 'stream-json', '--verbose');
   } else {
-    args.push('-p', '--', prompt);
+    args.push('-p', prompt);
   }
   return args;
 }
 
 /**
- * Parse a chunk of stream-json output from Claude Code.
- * Extracts human-readable text from the JSON event stream.
+ * Create a stream-json parser with its own remainder buffer.
+ * Each call site (pup, chat session, main query) should create its own
+ * parser instance so concurrent streams don't corrupt each other.
  */
-function parseStreamJson(raw) {
-  const lines = raw.split('\n').filter(Boolean);
-  const parts = [];
-  for (const line of lines) {
-    try {
-      const evt = JSON.parse(line);
-      if (evt.type === 'assistant' && evt.message?.content) {
-        for (const block of evt.message.content) {
-          if (block.type === 'text' && block.text) parts.push(block.text);
-          if (block.type === 'tool_use') parts.push(`\n[${block.name}] ${JSON.stringify(block.input).slice(0, 200)}\n`);
+function createStreamJsonParser() {
+  let remainder = '';
+  return function parseStreamJson(raw) {
+    const input = remainder + raw;
+    const lines = input.split('\n');
+    // Last element may be incomplete — save for next chunk
+    remainder = lines.pop() || '';
+    const parts = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const evt = JSON.parse(trimmed);
+        if (evt.type === 'assistant' && evt.message?.content) {
+          for (const block of evt.message.content) {
+            if (block.type === 'text' && block.text) parts.push(block.text);
+            if (block.type === 'tool_use') parts.push(`\n[${block.name}] ${JSON.stringify(block.input).slice(0, 200)}\n`);
+          }
+        } else if (evt.type === 'tool_result') {
+          const content = evt.content || '';
+          if (typeof content === 'string' && content.length > 0) {
+            parts.push(`  → ${content.slice(0, 500)}\n`);
+          }
+        } else if (evt.type === 'result' && evt.result) {
+          parts.push(evt.result);
         }
-      } else if (evt.type === 'tool_result') {
-        const content = evt.content || '';
-        if (typeof content === 'string' && content.length > 0) {
-          parts.push(`  → ${content.slice(0, 500)}\n`);
-        }
-      } else if (evt.type === 'result' && evt.result) {
-        parts.push(evt.result);
+      } catch {
+        // Unparseable line — pass through just this line, continue processing rest
+        parts.push(trimmed);
       }
-    } catch {
-      // Not JSON — pass through as-is (for Devin or mock)
-      parts.push(raw);
-      return parts.join('');
     }
-  }
-  return parts.join('');
+    return parts.join('');
+  };
 }
 
 const BREEDS = {
@@ -204,7 +224,7 @@ class PackEngine extends EventEmitter {
       conversation: [],  // {role:'user'|'pup', text, timestamp}
       createdAt: new Date().toISOString(),
       lastActiveAt: null,
-      workDir: opts.workDir || process.env.HOME,
+      workDir: opts.workDir || os.homedir(),
       outputTail: [],
     };
 
@@ -438,26 +458,32 @@ class PackEngine extends EventEmitter {
   _spawnPup(pup, scent) {
     const prompt = this._buildPrompt(pup, scent);
     const args = buildPrintArgs(prompt, { autonomous: pup.autonomous });
+
+    // Register process entry first to avoid race with error handler
+    const outputBuf = [];
+    const rawBuf = [];
+    this.outputBuffers.set(pup.id, outputBuf);
+
     const proc = spawn(DEVIN_BIN, args, {
       env: { ...process.env },
       cwd: pup.workDir,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
 
-    const outputBuf = [];
-    const rawBuf = [];   // raw output for result extraction
-    this.outputBuffers.set(pup.id, outputBuf);
+    // Close stdin immediately — we don't send interactive input but
+    // having it as 'pipe' avoids EPIPE issues on some CLIs
+    proc.stdin.end();
 
+    this.processes.set(pup.id, { proc, startedAt: Date.now() });
+
+    const parseChunk = IS_CLAUDE ? createStreamJsonParser() : null;
     const onData = (data) => {
       const raw = data.toString();
       rawBuf.push(raw);
-      // Parse stream-json for Claude Code, pass through for others
-      const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
-      if (!text) return; // skip empty parsed events (e.g. init, rate_limit)
+      const text = parseChunk ? parseChunk(raw) : raw;
+      if (!text) return;
       outputBuf.push(text);
-      // Keep only last 200 chunks
-      if (outputBuf.length > 200) outputBuf.shift();
-      // Store tail in db for persistence
+      if (outputBuf.length > 1000) outputBuf.shift();
       pup.outputTail = outputBuf.slice(-20);
       scent.status = SCENT_STATUS.TRAILED;
       this.emit('pup:output', { pupId: pup.id, scentId: scent.id, text });
@@ -528,7 +554,6 @@ class PackEngine extends EventEmitter {
       this.emit('pup:error', { pupId: pup.id, scentId: scent.id, error: err.message });
     });
 
-    this.processes.set(pup.id, { proc, startedAt: Date.now() });
     scent.startedAt = new Date().toISOString();
     scent.status = SCENT_STATUS.TRAILED;
     this.save();
@@ -622,17 +647,21 @@ class PackEngine extends EventEmitter {
     const proc = spawn(DEVIN_BIN, chatArgs, {
       env: { ...process.env },
       cwd: pup.workDir,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
+    proc.stdin.end();
 
+    // Register process entry first to avoid race with error handler
     const outputBuf = [];
     const rawBuf = [];
     this.outputBuffers.set(pupId, outputBuf);
+    this.processes.set(pupId, { proc, startedAt: Date.now() });
 
+    const parseChunk = IS_CLAUDE ? createStreamJsonParser() : null;
     const onData = (data) => {
       const raw = data.toString();
       rawBuf.push(raw);
-      const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
+      const text = parseChunk ? parseChunk(raw) : raw;
       if (!text) return;
       outputBuf.push(text);
       if (outputBuf.length > 200) outputBuf.shift();
@@ -681,7 +710,7 @@ class PackEngine extends EventEmitter {
       this.emit('pup:chat:done', { pupId, code: 1, error: err.message, response: '' });
     });
 
-    this.processes.set(pupId, { proc, startedAt: Date.now() });
+    // Already registered above before event handlers
     pup.status = PUP_STATUS.HUNTING;
     pup.lastActiveAt = new Date().toISOString();
     this.save();
@@ -1048,9 +1077,10 @@ class PackEngine extends EventEmitter {
     return new Promise((resolve, reject) => {
       const proc = spawn(DEVIN_BIN, buildPrintArgs(prompt + retryHint), {
         env: { ...process.env },
-        cwd: process.env.HOME,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: os.homedir(),
+        stdio: ['pipe', 'pipe', 'pipe'],
       });
+      proc.stdin.end();
 
       const chunks = [];
       proc.stdout.on('data', (d) => chunks.push(d.toString()));
@@ -1096,29 +1126,70 @@ class PackEngine extends EventEmitter {
       if (parsed.tasks && Array.isArray(parsed.tasks)) return parsed.tasks;
     } catch {}
 
-    // Strategy 2: Find JSON object with "tasks" key via regex
-    const jsonPatterns = [
-      /\{[\s\S]*?"tasks"\s*:\s*\[[\s\S]*?\]\s*\}/,
-      /```(?:json)?\s*(\{[\s\S]*?"tasks"[\s\S]*?\})\s*```/,
-    ];
-    for (const pattern of jsonPatterns) {
-      const match = raw.match(pattern);
-      if (match) {
-        try {
-          const text = match[1] || match[0];
-          const parsed = JSON.parse(text);
-          if (parsed.tasks && Array.isArray(parsed.tasks)) return parsed.tasks;
-        } catch {}
+    // Strategy 2: Balanced-brace extraction for {"tasks":[...]}
+    const tasksIdx = raw.indexOf('"tasks"');
+    if (tasksIdx !== -1) {
+      // Walk backward to find the opening brace
+      let startIdx = raw.lastIndexOf('{', tasksIdx);
+      if (startIdx !== -1) {
+        let depth = 0;
+        for (let i = startIdx; i < raw.length; i++) {
+          if (raw[i] === '{') depth++;
+          else if (raw[i] === '}') depth--;
+          if (depth === 0) {
+            try {
+              const parsed = JSON.parse(raw.slice(startIdx, i + 1));
+              if (parsed.tasks && Array.isArray(parsed.tasks)) return parsed.tasks;
+            } catch {}
+            break;
+          }
+        }
       }
     }
 
-    // Strategy 3: Find array directly
-    const arrayMatch = raw.match(/\[\s*\{[\s\S]*?"title"[\s\S]*?\}\s*\]/);
-    if (arrayMatch) {
+    // Strategy 3: Extract from markdown code fences
+    const fenceMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (fenceMatch) {
       try {
-        const arr = JSON.parse(arrayMatch[0]);
-        if (Array.isArray(arr) && arr.length > 0) return arr;
+        const parsed = JSON.parse(fenceMatch[1].trim());
+        if (parsed.tasks && Array.isArray(parsed.tasks)) return parsed.tasks;
       } catch {}
+    }
+
+    // Strategy 4: Find array directly
+    const arrayStart = raw.indexOf('[');
+    if (arrayStart !== -1) {
+      let depth = 0;
+      for (let i = arrayStart; i < raw.length; i++) {
+        if (raw[i] === '[') depth++;
+        else if (raw[i] === ']') depth--;
+        if (depth === 0) {
+          try {
+            const arr = JSON.parse(raw.slice(arrayStart, i + 1));
+            if (Array.isArray(arr) && arr.length > 0 && arr[0].title) return arr;
+          } catch {}
+          break;
+        }
+      }
+    }
+
+    // Strategy 5: Extract from stream-json events if result event was missing
+    const lines = raw.split('\n');
+    const textParts = [];
+    for (const line of lines) {
+      try {
+        const evt = JSON.parse(line.trim());
+        if (evt.type === 'assistant' && evt.message?.content) {
+          for (const block of evt.message.content) {
+            if (block.type === 'text' && block.text) textParts.push(block.text);
+          }
+        }
+      } catch {}
+    }
+    if (textParts.length > 0) {
+      const assembled = textParts.join('');
+      // Recurse with assembled text (no infinite loop — assembled won't have stream-json events)
+      try { return this._extractTasks(assembled); } catch {}
     }
 
     throw new Error('Could not extract valid tasks JSON from decomposition output');
@@ -1299,5 +1370,6 @@ module.exports = {
   PUP_NAMES,
   BACKEND_NAME,
   IS_CLAUDE,
-  parseStreamJson,
+  DEVIN_BIN,
+  createStreamJsonParser,
 };

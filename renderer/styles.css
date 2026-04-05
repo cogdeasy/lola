@@ -128,13 +128,18 @@ a:hover {
   min-height: 52px;
   display: flex;
   align-items: center;
-  padding: 0 16px 0 86px;           /* 86px keeps clear of macOS traffic lights */
+  padding: 0 16px 0 16px;           /* default for Linux/Windows */
   -webkit-app-region: drag;
   user-select: none;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 100;
+}
+
+/* macOS needs extra left padding to clear traffic light buttons */
+.platform-darwin #titlebar {
+  padding-left: 86px;
 }
 
 .title-text {

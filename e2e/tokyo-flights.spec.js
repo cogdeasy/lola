@@ -65,10 +65,13 @@ test('Tokyo flights: decompose → review → deploy → cascade → complete', 
   const goalInput = page.locator('#decompose-input');
   await goalInput.fill('Find flight prices to Tokyo for £800-900 GBP from London, compare airlines and booking platforms, and give me the top 5 options');
   await page.screenshot({ path: path.join(__dirname, 'screenshots', '01-goal-entered.png') });
+  // Brief pause to ensure modal is fully interactive after fill
+  await page.waitForTimeout(500);
 
   // ── Step 4: Click Unleash → planning phase ──────────────────────────
   const submitBtn = page.locator('#decompose-submit');
-  await submitBtn.click();
+  // Use evaluate click — Playwright's click() has actionability issues in Electron modals
+  await page.evaluate(() => document.getElementById('decompose-submit').click());
 
   // Should show "Planning..." state
   await expect(submitBtn).toHaveText('Planning...', { timeout: 3000 });
@@ -103,7 +106,7 @@ test('Tokyo flights: decompose → review → deploy → cascade → complete', 
   await page.screenshot({ path: path.join(__dirname, 'screenshots', '03-review-panel.png') });
 
   // ── Step 6: Confirm & Deploy ────────────────────────────────────────
-  await submitBtn.click();
+  await page.evaluate(() => document.getElementById('decompose-submit').click());
 
   // Modal should close
   await expect(modal).not.toBeVisible({ timeout: 5000 });

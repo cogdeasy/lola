@@ -35,9 +35,17 @@ async function main() {
     process.exit(0);
   }
 
-  // Extract prompt: everything after '--'
+  // Extract prompt: support both '-p <prompt>' and legacy '-- <prompt>' formats
+  let prompt = '';
+  const pIdx = args.indexOf('-p');
   const dashIdx = args.indexOf('--');
-  const prompt = dashIdx !== -1 ? args.slice(dashIdx + 1).join(' ') : args.join(' ');
+  if (pIdx !== -1 && pIdx + 1 < args.length) {
+    prompt = args[pIdx + 1];
+  } else if (dashIdx !== -1) {
+    prompt = args.slice(dashIdx + 1).join(' ');
+  } else {
+    prompt = args.join(' ');
+  }
 
   // Decomposition call
   if (prompt.includes('Break the following goal into 2-5 subtasks')) {
