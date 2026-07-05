@@ -2,6 +2,8 @@ import sys
 import numpy as np
 from PIL import Image
 
+WHITE_THRESHOLD = 245
+
 def find_bands(mask, min_gap=8, min_size=30):
     idx = np.where(mask)[0]
     if len(idx) == 0:
@@ -17,10 +19,10 @@ def find_bands(mask, min_gap=8, min_size=30):
     bands.append((start, prev))
     return [(a, b) for a, b in bands if b - a >= min_size]
 
-def main(sheet_path, out_path, cols=8, rows=4, dur=60):
+def main(sheet_path, out_path, dur=60):
     img = Image.open(sheet_path).convert("RGB")
     a = np.asarray(img)
-    nonwhite = (a < 245).any(axis=2)
+    nonwhite = (a < WHITE_THRESHOLD).any(axis=2)
     row_bands = find_bands(nonwhite.any(axis=1), min_gap=15, min_size=60)
     frames = []
     for (y0, y1) in row_bands:
@@ -29,11 +31,14 @@ def main(sheet_path, out_path, cols=8, rows=4, dur=60):
         for (x0, x1) in col_bands:
             frames.append(img.crop((x0, y0, x1 + 1, y1 + 1)))
     print(f"detected {len(frames)} cells")
+    if not frames:
+        print("error: no sprite cells detected in sheet")
+        sys.exit(1)
     # drop the number labels: crop each cell to its dog region below the label
     cleaned = []
     for f in frames:
         fa = np.asarray(f)
-        nw = (fa < 245).any(axis=2)
+        nw = (fa < WHITE_THRESHOLD).any(axis=2)
         ys = np.where(nw.any(axis=1))[0]
         # find gap between number and dog
         bands = find_bands(nw.any(axis=1), min_gap=10, min_size=5)
@@ -55,4 +60,4 @@ def main(sheet_path, out_path, cols=8, rows=4, dur=60):
     print(f"saved {out_path} with {len(canvas_frames)} frames")
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], dur=int(sys.argv[3]) if len(sys.argv) > 3 else 60)
