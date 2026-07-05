@@ -17,7 +17,7 @@ def find_bands(mask, min_gap=8, min_size=30):
             start = i
         prev = i
     bands.append((start, prev))
-    return [(a, b) for a, b in bands if b - a >= min_size]
+    return [(a, b) for a, b in bands if b - a + 1 >= min_size]
 
 def main(sheet_path, out_path, dur=60):
     img = Image.open(sheet_path).convert("RGB")
@@ -60,4 +60,7 @@ def main(sheet_path, out_path, dur=60):
     print(f"saved {out_path} with {len(canvas_frames)} frames")
 
 if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        print("usage: slice_gif.py <sheet.png> <out.gif> [frame_duration_ms]")
+        sys.exit(1)
     main(sys.argv[1], sys.argv[2], dur=int(sys.argv[3]) if len(sys.argv) > 3 else 60)
