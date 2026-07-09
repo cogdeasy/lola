@@ -290,6 +290,9 @@
       userCancelled = true;
       discardResponse = true;
       window.lola.cancelQuery();
+      isProcessing = false;
+      unlockInput();
+      setStatus('ready');
     }
     removeTyping();
     currentLolaEl = null;
