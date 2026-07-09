@@ -822,7 +822,7 @@
         <div class="hunt-card-meta">
           <span>${hunt.status}</span>
           <span>${progress.found}/${progress.total} found</span>
-          <span>${timeAgo(hunt.createdAt)}</span>
+          <span title="${esc(fullTime(hunt.createdAt))}">${timeAgo(hunt.createdAt)}</span>
         </div>`;
       huntList.appendChild(card);
     }
@@ -885,7 +885,7 @@
             <div class="scent-meta">
               <span class="scent-status">${s.status}</span>
               ${pupLabel ? ` \u00b7 ${esc(pupLabel)}` : ''}
-              ${s.startedAt ? ` \u00b7 ${timeAgo(s.startedAt)}` : ''}
+              ${s.startedAt ? ` \u00b7 <span class="scent-time" title="${esc(fullTime(s.startedAt))}">${timeAgo(s.startedAt)}</span>` : ''}
             </div>
             ${errorHint}
           </div>
@@ -1003,7 +1003,7 @@
           <div class="bone-card-header">
             <span class="bone-card-icon">${bone.dugUp ? '\uD83E\uDDB4' : '\uD83D\uDC3E'}</span>
             <span class="bone-card-title">${esc(bone.scentTitle || 'unknown task')}</span>
-            <span class="bone-card-meta">${timeAgo(bone.buriedAt)}</span>
+            <span class="bone-card-meta" title="${esc(fullTime(bone.buriedAt))}">${timeAgo(bone.buriedAt)}</span>
           </div>
           <div class="bone-card-preview">${esc((bone.state || '').slice(-120))}</div>
         </div>`
@@ -1043,7 +1043,7 @@
         <div class="bark-card">
           <span class="bark-card-from">${esc(bark.from)}</span>
           <span class="bark-card-message">${esc(bark.message)}</span>
-          <span class="bark-card-time">${timeAgo(bark.timestamp)}</span>
+          <span class="bark-card-time" title="${esc(fullTime(bark.timestamp))}">${timeAgo(bark.timestamp)}</span>
         </div>`
       ).join('');
     } catch (err) {
