@@ -250,6 +250,7 @@ class PackEngine extends EventEmitter {
     const pup = this.db.pups[id];
     if (!pup) return null;
     this.killPupProcess(id);
+    this._releaseCurrentScent(pup);
     this.outputBuffers.delete(id);
     pup.status = PUP_STATUS.RETIRED;
     this.save();
@@ -594,8 +595,9 @@ class PackEngine extends EventEmitter {
       return { ok: false, error: `${pup.name} is retired` };
     }
 
-    // Kill any existing process for this pup
+    // Kill any existing process for this pup and release its scent
     this.killPupProcess(pupId);
+    this._releaseCurrentScent(pup);
 
     // Add user message to conversation
     if (!pup.conversation) pup.conversation = [];
@@ -716,6 +718,19 @@ class PackEngine extends EventEmitter {
     return pup.conversation || [];
   }
 
+  // Release a pup's in-progress scent after its process was intentionally
+  // killed: mark the scent cold, detach it, and re-check hunt completion.
+  _releaseCurrentScent(pup) {
+    if (!pup.currentScent) return;
+    const scent = this.db.scents[pup.currentScent];
+    pup.currentScent = null;
+    if (scent) {
+      scent.status = SCENT_STATUS.COLD;
+      scent.completedAt = new Date().toISOString();
+      if (scent.huntId) this._checkHuntCompletion(scent.huntId);
+    }
+  }
+
   killPupProcess(pupId) {
     const entry = this.processes.get(pupId);
     if (entry) {
@@ -763,14 +778,7 @@ class PackEngine extends EventEmitter {
     const pup = this.db.pups[pupId];
     if (!pup) return null;
     this.killPupProcess(pupId);
-    if (pup.currentScent) {
-      const scent = this.db.scents[pup.currentScent];
-      if (scent) {
-        scent.status = SCENT_STATUS.COLD;
-        scent.completedAt = new Date().toISOString();
-      }
-    }
-    pup.currentScent = null;
+    this._releaseCurrentScent(pup);
     pup.status = PUP_STATUS.KENNEL;
     this.save();
     this.emit('pup:recalled', pup);
