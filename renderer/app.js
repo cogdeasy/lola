@@ -2200,8 +2200,12 @@
       }
     }
 
-    // Input history (↑/↓ when caret at edges)
-    if (e.key === 'ArrowUp' && inputHistory.length > 0 && inputEl.selectionStart === 0 && inputEl.selectionEnd === 0) {
+    // Input history (↑/↓ when caret at edges). Once we're already navigating
+    // history (pos !== -1) keep stepping through it regardless of caret, since
+    // assigning inputEl.value moves the caret to the end. Only entering history
+    // requires the caret at the very start, so mid-text ↑ still moves the caret.
+    if (e.key === 'ArrowUp' && inputHistory.length > 0 &&
+        (inputHistoryPos !== -1 || (inputEl.selectionStart === 0 && inputEl.selectionEnd === 0))) {
       e.preventDefault();
       if (inputHistoryPos === -1) {
         inputHistoryDraft = inputEl.value;
