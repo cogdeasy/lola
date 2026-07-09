@@ -17,7 +17,9 @@ function mockPids() {
   // (env contains our LOLA_PACK_DIR) so parallel test runs don't interfere.
   try {
     const out = execSync(`pgrep -f "${MOCK_DEVIN}"`, { encoding: 'utf-8' });
-    return out.trim().split('\n').filter(Boolean).map(Number).filter(pid => {
+    const pids = out.trim().split('\n').filter(Boolean).map(Number);
+    if (process.platform !== 'linux') return pids; // /proc only exists on Linux
+    return pids.filter(pid => {
       try {
         const environ = fs.readFileSync(`/proc/${pid}/environ`, 'utf-8');
         return environ.includes(`LOLA_PACK_DIR=${PACK_DIR}`);

@@ -472,7 +472,8 @@ class PackEngine extends EventEmitter {
     });
 
     proc.on('close', (code) => {
-      this.processes.delete(pup.id);
+      const current = this.processes.get(pup.id);
+      if (current && current.proc === proc) this.processes.delete(pup.id);
       if (this.intentionalKills.delete(pup.id)) {
         // Process was killed by recall/sit/retire — state was already updated
         // there, so skip completion handling and downstream dispatch.
@@ -525,7 +526,9 @@ class PackEngine extends EventEmitter {
     });
 
     proc.on('error', (err) => {
-      this.processes.delete(pup.id);
+      const current = this.processes.get(pup.id);
+      if (current && current.proc === proc) this.processes.delete(pup.id);
+      if (this.intentionalKills.has(pup.id)) return;
       scent.status = SCENT_STATUS.LOST;
       scent.completedAt = new Date().toISOString();
       pup.currentScent = null;
@@ -652,7 +655,8 @@ class PackEngine extends EventEmitter {
     });
 
     proc.on('close', (code) => {
-      this.processes.delete(pupId);
+      const current = this.processes.get(pupId);
+      if (current && current.proc === proc) this.processes.delete(pupId);
       if (this.intentionalKills.delete(pupId)) {
         // Process was killed on purpose (recall/sit/retire/new chat) — don't
         // overwrite the pup's status or append a stale response.
@@ -686,7 +690,9 @@ class PackEngine extends EventEmitter {
     });
 
     proc.on('error', (err) => {
-      this.processes.delete(pupId);
+      const current = this.processes.get(pupId);
+      if (current && current.proc === proc) this.processes.delete(pupId);
+      if (this.intentionalKills.has(pupId)) return;
       pup.status = PUP_STATUS.HOWLING;
       this.save();
       this.emit('pup:chat:done', { pupId, code: 1, error: err.message, response: '' });
