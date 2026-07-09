@@ -15,6 +15,7 @@
   let refreshTimer = null;
   let lastPrompt = '';
   let userCancelled = false;
+  let discardResponse = false;
   let inputHistory = [];
   let inputHistoryPos = -1;
   let inputHistoryDraft = '';
@@ -283,6 +284,19 @@
   }
 
   function clearChat() {
+    // Cancel any in-flight generation so its streamed response can't
+    // re-populate the chat or re-persist history after we've cleared it.
+    if (isProcessing) {
+      userCancelled = true;
+      discardResponse = true;
+      window.lola.cancelQuery();
+      isProcessing = false;
+      unlockInput();
+      setStatus('ready');
+    }
+    removeTyping();
+    currentLolaEl = null;
+    currentLolaText = '';
     messages.length = 0;
     localStorage.removeItem('lola-chat-history');
     messagesEl.innerHTML = '';
@@ -458,6 +472,7 @@
     // Stream response from Devin
     currentLolaText = '';
     currentLolaEl = null;
+    discardResponse = false;
 
     window.lola.query(text);
   }
@@ -568,6 +583,7 @@
 
   // ── Devin Response Handlers ────────────────────────────────────────
   window.lola.onResponseChunk((chunk) => {
+    if (discardResponse) return;
     if (!currentLolaEl) {
       removeTyping();
       currentLolaEl = addMessageEl('lola', '');
@@ -578,6 +594,16 @@
 
   window.lola.onResponseDone((info) => {
     removeTyping();
+    if (discardResponse) {
+      discardResponse = false;
+      currentLolaEl = null;
+      currentLolaText = '';
+      isProcessing = false;
+      userCancelled = false;
+      unlockInput();
+      setStatus('ready');
+      return;
+    }
     if (!currentLolaEl && currentLolaText === '') {
       pushMessage('lola', info.error
         ? `Something went wrong: ${info.error}`

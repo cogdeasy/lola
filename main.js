@@ -42,6 +42,7 @@ function getMcpEnv(serverName) {
 let mainWindow = null;
 let tray = null;
 let activeProcess = null;
+let activeSender = null;
 let pack = null;
 
 // ---------------------------------------------------------------------------
@@ -157,38 +158,53 @@ ipcMain.on('devin-query', (event, prompt) => {
   const printArgs = IS_CLAUDE
     ? ['-p', prompt, '--output-format', 'stream-json', '--verbose']
     : ['-p', '--', prompt];
-  activeProcess = spawn(DEVIN_BIN, printArgs, {
+  const proc = spawn(DEVIN_BIN, printArgs, {
     env: { ...process.env },
     cwd: process.env.HOME,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  activeProcess = proc;
+  activeSender = event.sender;
 
   const { parseStreamJson } = require('./pack-engine');
   const onData = (data) => {
+    if (activeProcess !== proc) return;
     if (!event.sender.isDestroyed()) {
       const raw = data.toString();
       const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
       if (text) event.sender.send('devin-response-chunk', text);
     }
   };
-  activeProcess.stdout.on('data', onData);
-  if (!IS_CLAUDE) activeProcess.stderr.on('data', onData);
+  proc.stdout.on('data', onData);
+  if (!IS_CLAUDE) proc.stderr.on('data', onData);
 
-  activeProcess.on('close', (code) => {
+  proc.on('close', (code) => {
+    // Ignore a stale process that was superseded or cancelled — otherwise it
+    // would clobber the active process reference and emit a spurious done event.
+    if (activeProcess !== proc) return;
     activeProcess = null;
+    activeSender = null;
     if (!event.sender.isDestroyed()) event.sender.send('devin-response-done', { code });
   });
 
-  activeProcess.on('error', (err) => {
+  proc.on('error', (err) => {
+    if (activeProcess !== proc) return;
     activeProcess = null;
+    activeSender = null;
     if (!event.sender.isDestroyed()) event.sender.send('devin-response-done', { code: 1, error: err.message });
   });
 });
 
 ipcMain.on('devin-cancel', () => {
   if (activeProcess) {
-    try { activeProcess.kill(); } catch (_) {}
+    const proc = activeProcess;
+    const sender = activeSender;
     activeProcess = null;
+    activeSender = null;
+    try { proc.kill(); } catch (_) {}
+    // The process's own 'close' handler bails out because activeProcess no
+    // longer points at it, so emit the done event here to unlock the input.
+    if (sender && !sender.isDestroyed()) sender.send('devin-response-done', { code: 0, cancelled: true });
   }
 });
 
