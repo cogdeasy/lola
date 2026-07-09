@@ -42,6 +42,7 @@ function getMcpEnv(serverName) {
 let mainWindow = null;
 let tray = null;
 let activeProcess = null;
+let activeSender = null;
 let pack = null;
 
 // ---------------------------------------------------------------------------
@@ -163,6 +164,7 @@ ipcMain.on('devin-query', (event, prompt) => {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   activeProcess = proc;
+  activeSender = event.sender;
 
   const { parseStreamJson } = require('./pack-engine');
   const onData = (data) => {
@@ -181,12 +183,14 @@ ipcMain.on('devin-query', (event, prompt) => {
     // would clobber the active process reference and emit a spurious done event.
     if (activeProcess !== proc) return;
     activeProcess = null;
+    activeSender = null;
     if (!event.sender.isDestroyed()) event.sender.send('devin-response-done', { code });
   });
 
   proc.on('error', (err) => {
     if (activeProcess !== proc) return;
     activeProcess = null;
+    activeSender = null;
     if (!event.sender.isDestroyed()) event.sender.send('devin-response-done', { code: 1, error: err.message });
   });
 });
@@ -194,8 +198,13 @@ ipcMain.on('devin-query', (event, prompt) => {
 ipcMain.on('devin-cancel', () => {
   if (activeProcess) {
     const proc = activeProcess;
+    const sender = activeSender;
     activeProcess = null;
+    activeSender = null;
     try { proc.kill(); } catch (_) {}
+    // The process's own 'close' handler bails out because activeProcess no
+    // longer points at it, so emit the done event here to unlock the input.
+    if (sender && !sender.isDestroyed()) sender.send('devin-response-done', { code: 0, cancelled: true });
   }
 });
 
