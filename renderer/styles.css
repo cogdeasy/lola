@@ -2621,7 +2621,16 @@ body.theme-light {
   --accent-bg:      rgba(154, 116, 64, 0.10);
   --accent-bg-light:rgba(154, 116, 64, 0.08);
 
+  /* Status palette — darkened for contrast on light backgrounds */
+  --hunting:  #1f7a6a;
+  --howling:  #b03e2e;
+  --paused:   #8a6816;
+
   --shadow-modal: 0 24px 80px rgba(0,0,0,0.18), 0 0 1px rgba(0,0,0,0.08);
+}
+
+body.theme-light .backend-claude {
+  color: #a4501e;
 }
 
 body.theme-light {
