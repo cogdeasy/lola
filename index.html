@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Lola the Border Collie — Animation Testbed v5</title>
+<style>
+  body { background:#fff; margin:0; font-family:sans-serif; color:#333; }
+  h1 { text-align:center; font-size:20px; margin:16px 0 4px; }
+  .sub { text-align:center; color:#888; font-size:13px; margin-bottom:12px; }
+  .controls { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:8px; }
+  button { padding:6px 14px; border:1px solid #ccc; background:#fafafa; border-radius:6px; cursor:pointer; }
+  button.active { background:#222; color:#fff; border-color:#222; }
+  button.new { border-color:#7a5; }
+  #stage { position:relative; height:400px; border-top:1px dashed #eee; border-bottom:1px solid #ddd; overflow:visible; }
+  #dog { position:absolute; bottom:20px; left:calc(50% - 150px); width:300px; height:300px;
+         image-rendering: pixelated; transition: transform 0.1s; }
+  #dog.flip { transform: scaleX(-1); }
+  .row { display:flex; gap:12px; justify-content:center; align-items:center; margin:10px 0; }
+  #info { font-size:13px; color:#666; }
+  input[type=range] { width:160px; }
+</style>
+</head>
+<body>
+  <h1>Lola the Border Collie</h1>
+  <div class="sub">v6 — up to 64-frame gradual animations. Lola idles in the centre and returns to idle after each action (Clippy mode).</div>
+
+  <div class="controls" id="anims"></div>
+  <div class="row">
+    <button id="play">Pause</button>
+    <label>Speed <input type="range" id="speed" min="30" max="300" value="80"></label>
+    <label><input type="checkbox" id="loop"> Loop action</label>
+    <label><input type="checkbox" id="move"> Move across screen</label>
+    <span id="info"></span>
+  </div>
+
+  <div id="stage"><img id="dog" src="frames/idle-1.png"
+       onerror="this.onerror=null;this.src='frames/walk-1.png'" alt="Lola"></div>
+
+<script>
+  // frames: total frame count per action. loop: [a,b] = the frames that cycle.
+  // Legacy 10-frame rows loop 2–9; new 32-frame sets loop 2–31.
+  const F10 = n => ({ frames:10, loop:[2,9] });
+  const F32 = n => ({ frames:32, loop:[2,31], isNew:true });
+  const F64 = n => ({ frames:64, loop:[2,63], isNew:true });
+  const ANIMS = {
+    walk:F10(), trot:F10(), jump:F10(), bark:F10(), shake:F10(),
+    playbow:F10(), fetch:F10(), lick:F10(),
+    highfive:F32(), dig:F32(), rollover:F32(), stretch:F32(), headtilt:F32(),
+    wave:F64(), beg:F64(), tailwag:F64(), sneeze:F64(), lookaround:F64(), catchtreat:F64(),
+    spin:F64(), chasetail:F64(), zoomies:F64(), scratch:F64(), howl:F64(),
+    sniff:F64(), nap:F64(), pounce:F64(), playdead:F64()
+  };
+  // hide actions whose frames aren't present yet
+  for (const name of Object.keys(ANIMS)) {
+    const probe = new Image();
+    probe.onerror = () => {
+      delete ANIMS[name];
+      const btn = [...bar.children].find(b => b.textContent === name);
+      if (btn) btn.remove();
+    };
+    probe.src = `frames/${name}-1.png`;
+  }
+  // Clippy mode: play the action once, then settle back to the idle sit (frame 1).
+  let anim = null, frame = 1, playing = true, interval = 80, timer = null;
+  let x = null, dir = 1;
+
+  const dog = document.getElementById('dog');
+  const stage = document.getElementById('stage');
+  const info = document.getElementById('info');
+  const moveBox = document.getElementById('move');
+  const loopBox = document.getElementById('loop');
+
+  const bar = document.getElementById('anims');
+  for (const [name, cfg] of Object.entries(ANIMS)) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    if (cfg.isNew) b.classList.add('new');
+    b.onclick = () => { anim = name; frame = 1; select(b); };
+    bar.appendChild(b);
+  }
+  function select(btn) {
+    bar.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+  }
+
+  // lazy preload per action on first use, plus idle
+  const preloaded = new Set();
+  function preload(name) {
+    if (preloaded.has(name)) return;
+    preloaded.add(name);
+    const n = ANIMS[name].frames;
+    for (let i = 1; i <= n; i++) new Image().src = `frames/${name}-${i}.png`;
+  }
+
+  function setFrame(name, i) {
+    dog.src = `frames/${name}-${i}.png`;
+    info.textContent = name ? `${name} — frame ${i}/${ANIMS[name].frames}` : 'idle';
+  }
+
+  function tick() {
+    if (!anim) return;                       // idle: sit still in the middle
+    preload(anim);
+    const { frames, loop:[a, b] } = ANIMS[anim];
+    frame += 1;
+    if (frame > frames) {                    // finished the run-out
+      if (loopBox.checked) { frame = a; }
+      else {                                 // return to idle (Clippy behaviour)
+        dog.src = 'frames/idle-1.png';
+        info.textContent = 'idle';
+        anim = null; frame = 1;
+        select(null);
+        return;
+      }
+    } else if (loopBox.checked && frame > b) {
+      frame = a;                             // cycle the action core
+    }
+    setFrame(anim, frame);
+
+    if (moveBox.checked && (anim === 'walk' || anim === 'trot')) {
+      if (x === null) x = stage.clientWidth / 2 - 100;
+      const speed = anim === 'trot' ? 14 : 7;
+      x += speed * dir;
+      if (x > stage.clientWidth - 180) dir = -1;
+      if (x < -20) dir = 1;
+      dog.style.left = x + 'px';
+      dog.classList.toggle('flip', dir === -1);
+    } else {
+      dog.style.left = 'calc(50% - 150px)';
+      dog.classList.remove('flip');
+      x = null; dir = 1;
+    }
+  }
+  function restart() { clearInterval(timer); if (playing) timer = setInterval(tick, interval); }
+  document.getElementById('play').onclick = e => {
+    playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; restart();
+  };
+  document.getElementById('speed').oninput = e => { interval = +e.target.value; restart(); };
+  restart();
+</script>
+</body>
+</html>
