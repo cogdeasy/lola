@@ -14,6 +14,7 @@
   let activityLog = [];
   let refreshTimer = null;
   let lastPrompt = '';
+  let userCancelled = false;
   let inputHistory = [];
   let inputHistoryPos = -1;
   let inputHistoryDraft = '';
@@ -97,7 +98,8 @@
 
   // ── Markdown Renderer ──────────────────────────────────────────────
   function esc(t) {
-    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
 
   function renderMarkdown(raw) {
@@ -589,7 +591,8 @@
       addCopyBtn(currentLolaEl, () => finalText);
       enhanceCodeBlocks(currentLolaEl);
     }
-    if (info.code !== 0 && lastPrompt) addRetryChip();
+    if (info.code !== 0 && lastPrompt && !userCancelled) addRetryChip();
+    userCancelled = false;
     currentLolaEl = null;
     currentLolaText = '';
     isProcessing = false;
@@ -619,6 +622,7 @@
   if (stopBtn) {
     stopBtn.addEventListener('click', () => {
       if (!isProcessing) return;
+      userCancelled = true;
       window.lola.cancelQuery();
       toast('Stopped', 'info');
     });
