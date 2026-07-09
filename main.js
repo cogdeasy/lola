@@ -166,6 +166,7 @@ ipcMain.on('devin-query', (event, prompt) => {
 
   const { parseStreamJson } = require('./pack-engine');
   const onData = (data) => {
+    if (activeProcess !== proc) return;
     if (!event.sender.isDestroyed()) {
       const raw = data.toString();
       const text = IS_CLAUDE ? parseStreamJson(raw) : raw;
