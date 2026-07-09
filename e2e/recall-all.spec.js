@@ -13,9 +13,18 @@ let electronApp;
 let page;
 
 function mockPids() {
+  // Only count mock-devin processes belonging to THIS app instance
+  // (env contains our LOLA_PACK_DIR) so parallel test runs don't interfere.
   try {
     const out = execSync(`pgrep -f "${MOCK_DEVIN}"`, { encoding: 'utf-8' });
-    return out.trim().split('\n').filter(Boolean).map(Number);
+    return out.trim().split('\n').filter(Boolean).map(Number).filter(pid => {
+      try {
+        const environ = fs.readFileSync(`/proc/${pid}/environ`, 'utf-8');
+        return environ.includes(`LOLA_PACK_DIR=${PACK_DIR}`);
+      } catch {
+        return false;
+      }
+    });
   } catch {
     return [];
   }

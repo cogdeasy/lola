@@ -653,6 +653,11 @@ class PackEngine extends EventEmitter {
 
     proc.on('close', (code) => {
       this.processes.delete(pupId);
+      if (this.intentionalKills.delete(pupId)) {
+        // Process was killed on purpose (recall/sit/retire/new chat) — don't
+        // overwrite the pup's status or append a stale response.
+        return;
+      }
       // Extract clean result for Claude stream-json
       let fullResponse = outputBuf.join('');
       if (IS_CLAUDE) {
@@ -1286,6 +1291,7 @@ class PackEngine extends EventEmitter {
         this._buryBone(pupId, pup.currentScent);
         pup.status = PUP_STATUS.PAUSED;
       }
+      this.intentionalKills.add(pupId);
       try { entry.proc.kill(); } catch (_) { /* ignore */ }
     }
     this.processes.clear();
