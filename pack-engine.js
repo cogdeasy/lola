@@ -179,6 +179,7 @@ class PackEngine extends EventEmitter {
     this.db = loadDb();
     this.processes = new Map();  // pupId -> { proc, output[] }
     this.outputBuffers = new Map(); // pupId -> string[]
+    this.intentionalKills = new Set(); // pupIds whose process was killed on purpose
   }
 
   save() {
@@ -472,6 +473,11 @@ class PackEngine extends EventEmitter {
 
     proc.on('close', (code) => {
       this.processes.delete(pup.id);
+      if (this.intentionalKills.delete(pup.id)) {
+        // Process was killed by recall/sit/retire — state was already updated
+        // there, so skip completion handling and downstream dispatch.
+        return;
+      }
       scent.completedAt = new Date().toISOString();
       // For Claude stream-json, extract the final result from raw output
       if (IS_CLAUDE) {
@@ -702,6 +708,7 @@ class PackEngine extends EventEmitter {
   killPupProcess(pupId) {
     const entry = this.processes.get(pupId);
     if (entry) {
+      this.intentionalKills.add(pupId);
       try { entry.proc.kill(); } catch (_) { /* ignore */ }
       this.processes.delete(pupId);
     }
