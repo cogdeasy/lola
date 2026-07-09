@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('lola', {
   // ── Devin direct chat ──────────────────────────────────────────────
   query: (prompt) => ipcRenderer.send('devin-query', prompt),
+  cancelQuery: () => ipcRenderer.send('devin-cancel'),
+  exportChat: (markdown) => ipcRenderer.invoke('export-chat', markdown),
   onResponseChunk: (cb) => ipcRenderer.on('devin-response-chunk', (_, d) => cb(d)),
   onResponseDone: (cb) => ipcRenderer.on('devin-response-done', (_, d) => cb(d)),
   onResponseError: (cb) => ipcRenderer.on('devin-response-error', (_, d) => cb(d)),

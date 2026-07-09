@@ -21,6 +21,9 @@
       <div class="pack-stats-mini" id="pack-stats-mini">
         <!-- filled by JS -->
       </div>
+      <button id="theme-toggle" class="titlebar-btn" title="Toggle light/dark theme">&#x263C;</button>
+      <button id="export-chat" class="titlebar-btn" title="Export chat transcript (Markdown)">&#x2913;</button>
+      <button id="clear-chat" class="titlebar-btn" title="Clear chat">&#x2298;</button>
       <button id="view-toggle" class="titlebar-btn" data-view="chat" title="Switch view (Cmd+1/2/3)">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <rect x="1" y="2" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.2" fill="none"/>
@@ -52,7 +55,11 @@
       </div>
       <div id="input-area">
         <div class="input-wrapper">
-          <textarea id="prompt-input" placeholder="Talk to Lola, or use commands: hunt, fetch, pack, vet..." rows="1" autofocus></textarea>
+          <div id="slash-menu" class="slash-menu" style="display:none;"></div>
+          <textarea id="prompt-input" placeholder="Talk to Lola, or type / for commands: hunt, fetch, pack, vet..." rows="1" autofocus></textarea>
+          <button id="stop-btn" class="stop-button" aria-label="Stop" title="Stop generating" style="display:none;">
+            <svg width="12" height="12" viewBox="0 0 12 12"><rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor"/></svg>
+          </button>
           <button id="send-btn" class="send-button" aria-label="Send">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M3 13L13 8L3 3V7L9 8L3 9V13Z" fill="currentColor"/>
@@ -107,6 +114,8 @@
           <div class="watch-col" id="watch-pack">
             <div class="watch-col-header">
               <span class="watch-col-title">The Pack</span>
+              <input type="text" class="pup-search" id="pup-search" placeholder="Search pups...">
+              <button class="watch-action-btn" id="btn-recall-all" title="Recall all hunting pups">&#x23F9;</button>
               <button class="watch-action-btn" id="btn-new-pup" title="Add pup">+</button>
             </div>
             <div class="watch-col-body" id="pup-list">
@@ -118,6 +127,12 @@
           <div class="watch-col" id="watch-hunts">
             <div class="watch-col-header">
               <span class="watch-col-title">Tasks</span>
+              <div class="scent-filter-tabs" id="scent-filter-tabs">
+                <button class="scent-filter-tab active" data-filter="all">All</button>
+                <button class="scent-filter-tab" data-filter="active">Active</button>
+                <button class="scent-filter-tab" data-filter="done">Done</button>
+                <button class="scent-filter-tab" data-filter="failed">Failed</button>
+              </div>
             </div>
             <div class="watch-col-body" id="scent-list">
               <div class="watch-empty">No tasks yet.</div>
@@ -312,6 +327,25 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" data-close>Cancel</button>
         <button class="btn btn-primary" id="pup-submit">Send Pup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Assign Pup modal -->
+  <div class="modal-overlay" id="modal-assign" style="display:none;">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title">Assign a Pup</span>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="assign-scent-title" id="assign-scent-title"></div>
+        <label class="modal-label">Pick a pup for this task</label>
+        <div class="assign-pup-list" id="assign-pup-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="assign-auto">Auto-pick</button>
       </div>
     </div>
   </div>
