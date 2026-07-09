@@ -2598,3 +2598,273 @@ code {
   padding: 1px 4px;
   font-size: 9px;
 }
+
+/* ----------------------------------------------------------
+   Light theme
+   ---------------------------------------------------------- */
+body.theme-light {
+  --bg:             #f5f2ec;
+  --surface:        #ffffff;
+  --surface-hover:  #f0ece4;
+  --surface-deep:   #eae6de;
+  --border:         #ddd6ca;
+  --border-light:   #ccc4b6;
+
+  --text:           #2a2620;
+  --text-secondary: #6b6458;
+  --text-dim:       #8a8276;
+  --text-faint:     #a89f92;
+
+  --accent:         #9a7440;
+  --accent-dim:     #b8945e;
+  --accent-glow:    rgba(154, 116, 64, 0.25);
+  --accent-bg:      rgba(154, 116, 64, 0.10);
+  --accent-bg-light:rgba(154, 116, 64, 0.08);
+
+  --shadow-modal: 0 24px 80px rgba(0,0,0,0.18), 0 0 1px rgba(0,0,0,0.08);
+}
+
+body.theme-light {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ----------------------------------------------------------
+   Slash command menu
+   ---------------------------------------------------------- */
+.input-wrapper { position: relative; }
+
+.slash-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+  z-index: 50;
+}
+
+.slash-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.slash-item:hover,
+.slash-item.selected {
+  background: var(--accent-bg);
+}
+
+.slash-cmd {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  min-width: 80px;
+}
+
+.slash-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ----------------------------------------------------------
+   Stop button
+   ---------------------------------------------------------- */
+.stop-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: var(--howling);
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity var(--transition);
+}
+
+.stop-button:hover { opacity: 0.85; }
+
+/* ----------------------------------------------------------
+   Copy buttons (messages & code blocks)
+   ---------------------------------------------------------- */
+.message { position: relative; }
+
+.msg-copy-btn {
+  position: absolute;
+  top: 4px;
+  right: -28px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition), color var(--transition);
+}
+
+.message.user .msg-copy-btn { right: auto; left: -28px; }
+
+.message:hover .msg-copy-btn { opacity: 1; }
+
+.msg-copy-btn:hover { color: var(--accent); }
+
+.message-bubble pre { position: relative; }
+
+.code-copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.message-bubble pre:hover .code-copy-btn { opacity: 1; }
+
+.code-copy-btn:hover { color: var(--accent); }
+
+/* ----------------------------------------------------------
+   Retry chip
+   ---------------------------------------------------------- */
+.retry-row { padding: 2px 0; }
+
+.retry-btn {
+  font-size: 12px;
+  padding: 6px 14px;
+}
+
+/* ----------------------------------------------------------
+   Pup search & scent filter tabs
+   ---------------------------------------------------------- */
+.pup-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-deep);
+  color: var(--text);
+  font-size: 11px;
+  font-family: var(--font-ui);
+  outline: none;
+  transition: border-color var(--transition);
+}
+
+.pup-search:focus { border-color: var(--accent-dim); }
+
+.pup-search::placeholder { color: var(--text-faint); }
+
+.scent-filter-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.scent-filter-tab {
+  padding: 3px 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.scent-filter-tab:hover { color: var(--text); }
+
+.scent-filter-tab.active {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+/* ----------------------------------------------------------
+   Scent assign button & assign modal
+   ---------------------------------------------------------- */
+.scent-card { position: relative; }
+
+.scent-assign-btn {
+  align-self: center;
+  margin-left: auto;
+  padding: 4px 10px;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.assign-scent-title {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-deep);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.assign-pup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.assign-pup-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.assign-pup-option:hover {
+  border-color: var(--accent-dim);
+  background: var(--accent-bg-light);
+}
+
+/* ----------------------------------------------------------
+   Pup rename
+   ---------------------------------------------------------- */
+.pup-detail-name.renameable { cursor: pointer; }
+
+.pup-detail-name.renameable:hover { color: var(--accent); }
+
+.pup-rename-input {
+  padding: 2px 8px;
+  border: 1px solid var(--accent-dim);
+  border-radius: var(--radius-xs);
+  background: var(--surface-deep);
+  color: var(--text);
+  font-size: inherit;
+  font-family: inherit;
+  outline: none;
+}
+
+/* ----------------------------------------------------------
+   Toast interactivity
+   ---------------------------------------------------------- */
+.lola-toast { cursor: pointer; }

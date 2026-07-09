@@ -1,7 +1,7 @@
 // main.js — Electron main process for Lola
 // The Pack: multi-agent orchestration with a dog-themed UX.
 
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, dialog } = require('electron');
 const { spawn, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -183,6 +183,27 @@ ipcMain.on('devin-query', (event, prompt) => {
     activeProcess = null;
     if (!event.sender.isDestroyed()) event.sender.send('devin-response-done', { code: 1, error: err.message });
   });
+});
+
+ipcMain.on('devin-cancel', () => {
+  if (activeProcess) {
+    try { activeProcess.kill(); } catch (_) {}
+    activeProcess = null;
+  }
+});
+
+ipcMain.handle('export-chat', async (_e, markdown) => {
+  try {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export chat transcript',
+      defaultPath: path.join(app.getPath('documents'), `lola-chat-${stamp}.md`),
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (canceled || !filePath) return { ok: false, error: 'cancelled' };
+    fs.writeFileSync(filePath, markdown, 'utf-8');
+    return { ok: true, data: filePath };
+  } catch (err) { return { ok: false, error: err.message }; }
 });
 
 ipcMain.handle('devin-session-list', async () => {

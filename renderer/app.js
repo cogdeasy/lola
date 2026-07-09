@@ -13,6 +13,19 @@
   let selectedPupId = null;
   let activityLog = [];
   let refreshTimer = null;
+  let lastPrompt = '';
+  let userCancelled = false;
+  let inputHistory = [];
+  let inputHistoryPos = -1;
+  let inputHistoryDraft = '';
+  let pupSearchQuery = '';
+  let scentFilter = 'all';
+
+  try { inputHistory = JSON.parse(localStorage.getItem('lola-input-history') || '[]'); } catch {}
+  try {
+    const saved = JSON.parse(localStorage.getItem('lola-activity-log') || '[]');
+    activityLog = saved.map(a => ({ ...a, time: new Date(a.time) }));
+  } catch {}
 
   // Konami code
   const KONAMI = [
@@ -85,7 +98,8 @@
 
   // ── Markdown Renderer ──────────────────────────────────────────────
   function esc(t) {
-    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   }
 
   function renderMarkdown(raw) {
@@ -141,8 +155,12 @@
     return `${Math.floor(hrs / 24)}d ago`;
   }
 
-  function timeShort() {
-    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  function timeShort(d) {
+    return (d || new Date()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function fullTime(d) {
+    try { return new Date(d).toLocaleString(); } catch { return ''; }
   }
 
   // ── View System ────────────────────────────────────────────────────
@@ -189,7 +207,7 @@
   }
 
   // ── Chat: Message DOM ──────────────────────────────────────────────
-  function addMessageEl(role, content) {
+  function addMessageEl(role, content, timestamp) {
     showChat();
     const wrapper = document.createElement('div');
     wrapper.className = `message ${role}`;
@@ -204,9 +222,11 @@
       bubble.textContent = content;
     }
 
+    const when = timestamp ? new Date(timestamp) : new Date();
     const ts = document.createElement('span');
     ts.className = 'message-time';
-    ts.textContent = timeShort();
+    ts.textContent = timeShort(when);
+    ts.title = fullTime(when);
 
     wrapper.appendChild(bubble);
     wrapper.appendChild(ts);
@@ -231,7 +251,97 @@
 
   function pushMessage(role, content) {
     messages.push({ role, content, timestamp: new Date() });
-    return addMessageEl(role, content);
+    saveChatHistory();
+    const el = addMessageEl(role, content);
+    if (role === 'lola') {
+      addCopyBtn(el, () => content);
+      enhanceCodeBlocks(el);
+    }
+    return el;
+  }
+
+  // ── Chat: History persistence ──────────────────────────────────────
+  function saveChatHistory() {
+    try {
+      localStorage.setItem('lola-chat-history', JSON.stringify(messages.slice(-200)));
+    } catch {}
+  }
+
+  function restoreChatHistory() {
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem('lola-chat-history') || '[]'); } catch {}
+    if (!Array.isArray(saved) || saved.length === 0) return;
+    for (const msg of saved) {
+      messages.push({ role: msg.role, content: msg.content, timestamp: new Date(msg.timestamp) });
+      const el = addMessageEl(msg.role, msg.content, msg.timestamp);
+      if (msg.role === 'lola') {
+        addCopyBtn(el, () => msg.content);
+        enhanceCodeBlocks(el);
+        attachExternalLinks(el);
+      }
+    }
+  }
+
+  function clearChat() {
+    messages.length = 0;
+    localStorage.removeItem('lola-chat-history');
+    messagesEl.innerHTML = '';
+    messagesEl.style.display = 'none';
+    welcomeEl.style.display = '';
+    toast('Chat cleared', 'info');
+  }
+
+  // ── Chat: Export transcript ────────────────────────────────────────
+  async function exportChat() {
+    if (messages.length === 0) {
+      toast('Nothing to export yet', 'warning');
+      return;
+    }
+    const lines = ['# Lola chat transcript', ''];
+    for (const msg of messages) {
+      const who = msg.role === 'user' ? 'You' : 'Lola';
+      lines.push(`### ${who} — ${fullTime(msg.timestamp)}`, '', msg.content, '');
+    }
+    try {
+      const res = await window.lola.exportChat(lines.join('\n'));
+      if (res.ok) toast(`Exported to ${res.data}`, 'success');
+      else if (res.error !== 'cancelled') toast(res.error || 'Export failed', 'error');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  // ── Chat: Copy buttons ─────────────────────────────────────────────
+  function addCopyBtn(wrapper, getText) {
+    if (!wrapper || wrapper.querySelector('.msg-copy-btn')) return;
+    const btn = document.createElement('button');
+    btn.className = 'msg-copy-btn';
+    btn.title = 'Copy message';
+    btn.textContent = '\u2398';
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText(getText()).then(() => {
+        btn.textContent = '\u2713';
+        setTimeout(() => { btn.textContent = '\u2398'; }, 1200);
+      }).catch(() => toast('Copy failed', 'error'));
+    });
+    wrapper.appendChild(btn);
+  }
+
+  function enhanceCodeBlocks(root) {
+    (root || document).querySelectorAll('pre').forEach(pre => {
+      if (pre.querySelector('.code-copy-btn')) return;
+      const btn = document.createElement('button');
+      btn.className = 'code-copy-btn';
+      btn.textContent = 'copy';
+      btn.addEventListener('click', () => {
+        const code = pre.querySelector('code');
+        navigator.clipboard.writeText(code ? code.textContent : pre.textContent).then(() => {
+          btn.textContent = 'copied!';
+          setTimeout(() => { btn.textContent = 'copy'; }, 1200);
+        }).catch(() => toast('Copy failed', 'error'));
+      });
+      pre.appendChild(btn);
+    });
   }
 
   function addActionMessage(text) {
@@ -282,15 +392,21 @@
     inputEl.style.overflowY = inputEl.scrollHeight > lineH * 5 ? 'auto' : 'hidden';
   }
 
+  const stopBtn = $('#stop-btn');
+
   function lockInput() {
     inputEl.disabled = true;
     sendBtn.disabled = true;
+    sendBtn.style.display = 'none';
+    if (stopBtn) stopBtn.style.display = '';
     inputEl.closest('.input-wrapper')?.classList.add('glow');
   }
 
   function unlockInput() {
     inputEl.disabled = false;
     sendBtn.disabled = false;
+    sendBtn.style.display = '';
+    if (stopBtn) stopBtn.style.display = 'none';
     inputEl.closest('.input-wrapper')?.classList.remove('glow');
     inputEl.focus();
   }
@@ -320,6 +436,14 @@
     }
 
     isProcessing = true;
+    lastPrompt = text;
+    if (inputHistory[inputHistory.length - 1] !== text) {
+      inputHistory.push(text);
+      if (inputHistory.length > 50) inputHistory.shift();
+      try { localStorage.setItem('lola-input-history', JSON.stringify(inputHistory)); } catch {}
+    }
+    inputHistoryPos = -1;
+    localStorage.removeItem('lola-draft');
     pushMessage('user', text);
     inputEl.value = '';
     autoResize();
@@ -340,7 +464,27 @@
 
   // ── Pack Commands (chat shortcuts) ─────────────────────────────────
   function handlePackCommand(text) {
+    // Accept slash-prefixed commands too (/hunt, /vet, ...)
+    if (text.startsWith('/')) text = text.slice(1);
     const lower = text.toLowerCase().trim();
+
+    if (lower === 'clear') { clearChat(); return true; }
+    if (lower === 'export') { exportChat(); return true; }
+    if (lower === 'help') {
+      pushMessage('lola', [
+        'Here are my commands:',
+        '',
+        '- **hunt** [title] — start a hunt (multi-task mission)',
+        '- **pack** — open The Watch dashboard',
+        '- **vet** — health-check all pups',
+        '- **walkies** — auto-assign all fresh tasks',
+        '- **clear** — clear this chat',
+        '- **export** — export the transcript as Markdown',
+        '',
+        'Tip: type `/` to see the command menu. Use ↑/↓ to recall previous prompts.',
+      ].join('\n'));
+      return true;
+    }
 
     // "pack" or "show pack" — switch to watch
     if (lower === 'pack' || lower === 'show pack' || lower === 'the watch') {
@@ -441,14 +585,62 @@
     }
     if (currentLolaEl) {
       messages.push({ role: 'lola', content: currentLolaText, timestamp: new Date() });
+      saveChatHistory();
       attachExternalLinks(currentLolaEl);
+      const finalText = currentLolaText;
+      addCopyBtn(currentLolaEl, () => finalText);
+      enhanceCodeBlocks(currentLolaEl);
     }
+    if (info.code !== 0 && lastPrompt && !userCancelled) addRetryChip();
+    userCancelled = false;
     currentLolaEl = null;
     currentLolaText = '';
     isProcessing = false;
     unlockInput();
     setStatus(info.code === 0 ? 'ready' : 'error');
   });
+
+  // ── Chat: Retry on error ────────────────────────────────────────────
+  function addRetryChip() {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'message lola retry-row';
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-secondary retry-btn';
+    btn.textContent = '\u21BB Retry last prompt';
+    btn.addEventListener('click', () => {
+      wrapper.remove();
+      if (isProcessing || !lastPrompt) return;
+      inputEl.value = lastPrompt;
+      sendMessage();
+    });
+    wrapper.appendChild(btn);
+    messagesEl.appendChild(wrapper);
+    scrollToBottom();
+  }
+
+  // ── Chat: Stop generation ──────────────────────────────────────────
+  if (stopBtn) {
+    stopBtn.addEventListener('click', () => {
+      if (!isProcessing) return;
+      userCancelled = true;
+      window.lola.cancelQuery();
+      toast('Stopped', 'info');
+    });
+  }
+
+  // ── Desktop notifications ──────────────────────────────────────────
+  function notify(title, body) {
+    if (document.hasFocus()) return;
+    try {
+      if (Notification.permission === 'granted') {
+        new Notification(title, { body, silent: false });
+      } else if (Notification.permission !== 'denied') {
+        Notification.requestPermission().then(p => {
+          if (p === 'granted') new Notification(title, { body });
+        });
+      }
+    } catch {}
+  }
 
   // ── The Watch: Refresh dashboard ───────────────────────────────────
   async function refreshWatch() {
@@ -505,6 +697,18 @@
   // ── The Watch: Pup list — Live Tiles ─────────────────────────────
   async function renderPupList(pups) {
     if (!pupList) return;
+    if (pupSearchQuery) {
+      const q = pupSearchQuery.toLowerCase();
+      pups = pups.filter(p =>
+        p.name.toLowerCase().includes(q) ||
+        p.breed.toLowerCase().includes(q) ||
+        p.status.toLowerCase().includes(q)
+      );
+      if (pups.length === 0) {
+        pupList.innerHTML = '<div class="watch-empty">No pups match your search.</div>';
+        return;
+      }
+    }
     if (pups.length === 0) {
       pupList.innerHTML = '<div class="watch-empty">No pups yet. Create one to get started.</div>';
       return;
@@ -636,17 +840,26 @@
 
   function renderScentList(scents, pups) {
     if (!scentList) return;
-    // Show recent + active scents (not ancient completed ones)
-    const relevant = scents.filter(s =>
-      s.status !== 'found' && s.status !== 'lost' && s.status !== 'cold'
-    );
-    const recentDone = scents.filter(s =>
-      s.status === 'found' || s.status === 'lost'
-    ).slice(0, 5);
-    const all = [...relevant, ...recentDone];
+    let all;
+    if (scentFilter === 'active') {
+      all = scents.filter(s => s.status === 'fresh' || s.status === 'tracked' || s.status === 'trailed');
+    } else if (scentFilter === 'done') {
+      all = scents.filter(s => s.status === 'found').slice(0, 20);
+    } else if (scentFilter === 'failed') {
+      all = scents.filter(s => s.status === 'lost').slice(0, 20);
+    } else {
+      // Show recent + active scents (not ancient completed ones)
+      const relevant = scents.filter(s =>
+        s.status !== 'found' && s.status !== 'lost' && s.status !== 'cold'
+      );
+      const recentDone = scents.filter(s =>
+        s.status === 'found' || s.status === 'lost'
+      ).slice(0, 5);
+      all = [...relevant, ...recentDone];
+    }
 
     if (all.length === 0) {
-      scentList.innerHTML = '<div class="watch-empty">No tasks yet.</div>';
+      scentList.innerHTML = '<div class="watch-empty">No tasks here.</div>';
       return;
     }
 
@@ -662,6 +875,8 @@
       const depBadge = depCount > 0 ? `<span class="scent-deps">\u2190 ${depCount} dep${depCount > 1 ? 's' : ''}</span>` : '';
       const errorHint = s.status === 'lost' && s.resultSummary
         ? `<div class="scent-error">${esc(s.resultSummary.slice(-200))}</div>` : '';
+      const assignBtn = s.status === 'fresh'
+        ? `<button class="btn btn-secondary scent-assign-btn" data-scent-id="${s.id}" data-scent-title="${esc(s.title)}">Assign</button>` : '';
       return `
         <div class="scent-card ${statusCls}">
           <span class="scent-icon">${icon}</span>
@@ -674,14 +889,85 @@
             </div>
             ${errorHint}
           </div>
+          ${assignBtn}
         </div>`;
     }).join('');
+
+    scentList.querySelectorAll('.scent-assign-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openAssignModal(btn.getAttribute('data-scent-id'), btn.getAttribute('data-scent-title'));
+      });
+    });
+  }
+
+  // ── The Watch: Manual task assignment ───────────────────────────────
+  let assignScentId = null;
+
+  async function openAssignModal(scentId, scentTitle) {
+    assignScentId = scentId;
+    const titleEl = $('#assign-scent-title');
+    if (titleEl) titleEl.textContent = scentTitle || '';
+    const listEl = $('#assign-pup-list');
+    if (listEl) {
+      listEl.innerHTML = '<div class="watch-empty">Loading pups\u2026</div>';
+      try {
+        const res = await window.lola.listPups();
+        const available = res.ok ? res.data.filter(p => p.status === 'kennel' || p.status === 'paused') : [];
+        if (available.length === 0) {
+          listEl.innerHTML = '<div class="watch-empty">No idle pups. Use Auto-pick to spawn one.</div>';
+        } else {
+          listEl.innerHTML = available.map(p => {
+            const breed = breeds[p.breed] || { emoji: '\uD83D\uDC3E', role: p.breed };
+            return `
+              <div class="assign-pup-option" data-pup-id="${p.id}">
+                <span class="breed-option-icon">${breed.emoji}</span>
+                <span class="breed-option-name">${esc(p.name)}</span>
+                <span class="breed-option-role">${esc(breed.role || p.breed)} \u00b7 ${p.status}</span>
+              </div>`;
+          }).join('');
+          listEl.querySelectorAll('.assign-pup-option').forEach(opt => {
+            opt.addEventListener('click', () => doAssign(opt.getAttribute('data-pup-id')));
+          });
+        }
+      } catch {
+        listEl.innerHTML = '<div class="watch-empty">Error loading pups.</div>';
+      }
+    }
+    openModal('modal-assign');
+  }
+
+  async function doAssign(pupId) {
+    if (!assignScentId) return;
+    closeModal('modal-assign');
+    setStatus('working');
+    try {
+      const res = pupId
+        ? await window.lola.packFetch(assignScentId, pupId)
+        : await window.lola.autoFetch(assignScentId);
+      if (res.ok) {
+        toast('Task assigned!', 'success');
+      } else {
+        toast(res.error || 'Assignment failed', 'error');
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    assignScentId = null;
+    setStatus('ready');
+    refreshWatch();
+  }
+
+  const assignAutoBtn = $('#assign-auto');
+  if (assignAutoBtn) {
+    assignAutoBtn.addEventListener('click', () => doAssign(null));
   }
 
   // ── The Watch: Activity feed ───────────────────────────────────────
   function addActivity(icon, text) {
     activityLog.unshift({ icon, text, time: new Date() });
     if (activityLog.length > 50) activityLog.pop();
+    try { localStorage.setItem('lola-activity-log', JSON.stringify(activityLog)); } catch {}
     if (currentView === 'watch') renderActivityFeed();
   }
 
@@ -696,7 +982,7 @@
       <div class="activity-item">
         <span class="activity-icon">${a.icon}</span>
         <span>${esc(a.text)}</span>
-        <span class="activity-time">${timeAgo(a.time.toISOString())}</span>
+        <span class="activity-time" title="${esc(fullTime(a.time))}">${timeAgo(a.time.toISOString())}</span>
       </div>`
     ).join('');
   }
@@ -857,7 +1143,12 @@
 
       // Header
       if (pupDIcon) pupDIcon.textContent = breed.emoji;
-      if (pupDName) pupDName.textContent = pup.name;
+      if (pupDName) {
+        pupDName.textContent = pup.name;
+        pupDName.title = 'Click to rename';
+        pupDName.classList.add('renameable');
+        pupDName.onclick = () => startRenamePup(pup.id, pup.name);
+      }
       if (pupDBreed) pupDBreed.textContent = `${breed.role || pup.breed}`;
       if (pupDStatus) {
         pupDStatus.textContent = pup.status;
@@ -1132,6 +1423,48 @@
     setStatus('ready');
   }
 
+  // ── Pup Detail: Inline rename ─────────────────────────────────────
+  function startRenamePup(pupId, currentName) {
+    if (!pupDName || pupDName.querySelector('input')) return;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'pup-rename-input';
+    input.value = currentName;
+    pupDName.textContent = '';
+    pupDName.appendChild(input);
+    input.focus();
+    input.select();
+
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      const newName = input.value.trim();
+      if (save && newName && newName !== currentName) {
+        try {
+          const res = await window.lola.renamePup(pupId, newName);
+          if (res.ok) {
+            toast(`Renamed to ${newName}`, 'success');
+            addActivity('\u270F\uFE0F', `${currentName} renamed to ${newName}`);
+          } else {
+            toast(res.error || 'Rename failed', 'error');
+          }
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
+      await refreshPupDetail(pupId);
+      refreshWatch();
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+  }
+
   function makeBtn(label, cls, onclick) {
     const btn = document.createElement('button');
     btn.className = `btn ${cls}`;
@@ -1334,15 +1667,21 @@
     const container = $('#toast-container');
     if (!container) return;
 
+    // Cap stacked toasts at 4
+    while (container.children.length >= 4) container.firstChild.remove();
+
     const el = document.createElement('div');
     el.className = `lola-toast ${type}`;
     el.textContent = msg;
+    el.title = 'Click to dismiss';
     container.appendChild(el);
 
-    setTimeout(() => {
+    const dismiss = () => {
       el.classList.add('out');
       setTimeout(() => el.remove(), 400);
-    }, 3500);
+    };
+    el.addEventListener('click', dismiss);
+    setTimeout(dismiss, 3500);
   }
 
   // ── Decompose Modal (Unleash the Pack) — two-phase: preview → review → deploy
@@ -1634,9 +1973,11 @@
       case 'pup:howling':
         addActivity('\uD83D\uDE31', `${data.name} is howling! Needs help.`);
         toast(`${data.name} is howling!`, 'error');
+        notify('Lola \u2014 pup howling', `${data.name} hit a problem and needs help.`);
         break;
       case 'pup:done':
         addActivity('\u2705', `Pup finished (exit ${data.code})`);
+        notify('Lola \u2014 pup finished', `A pup finished its task (exit ${data.code}).`);
         break;
       case 'pup:error':
         addActivity('\u274C', `Error: ${data.error}`);
@@ -1685,6 +2026,7 @@
       case 'hunt:complete':
         addActivity('\uD83C\uDFC6', `Hunt complete: ${data.title}`);
         toast(`Hunt complete: ${data.title}`, 'success');
+        notify('Lola \u2014 hunt complete', data.title);
         break;
       case 'bone:buried':
         addActivity('\uD83E\uDDB4', `Bone buried: ${data.scentTitle}`);
@@ -1764,17 +2106,190 @@
     else if (fetchCount % 100 === 0) triggerPawBurst(10);
   }
 
+  // ── Slash Command Menu ──────────────────────────────────────────────
+  const slashMenuEl = $('#slash-menu');
+  const SLASH_COMMANDS = [
+    { cmd: '/hunt', hint: 'Start a hunt (multi-task mission)' },
+    { cmd: '/pack', hint: 'Open The Watch dashboard' },
+    { cmd: '/vet', hint: 'Health-check all pups' },
+    { cmd: '/walkies', hint: 'Auto-assign all fresh tasks' },
+    { cmd: '/clear', hint: 'Clear this chat' },
+    { cmd: '/export', hint: 'Export transcript as Markdown' },
+    { cmd: '/help', hint: 'Show available commands' },
+  ];
+  let slashSelected = 0;
+  let slashMatches = [];
+
+  function updateSlashMenu() {
+    if (!slashMenuEl) return;
+    const val = inputEl.value;
+    if (!val.startsWith('/') || val.includes(' ') || val.includes('\n')) {
+      hideSlashMenu();
+      return;
+    }
+    slashMatches = SLASH_COMMANDS.filter(c => c.cmd.startsWith(val.toLowerCase()));
+    if (slashMatches.length === 0) {
+      hideSlashMenu();
+      return;
+    }
+    if (slashSelected >= slashMatches.length) slashSelected = 0;
+    slashMenuEl.innerHTML = slashMatches.map((c, i) => `
+      <div class="slash-item${i === slashSelected ? ' selected' : ''}" data-cmd="${c.cmd}">
+        <span class="slash-cmd">${c.cmd}</span>
+        <span class="slash-hint">${c.hint}</span>
+      </div>`).join('');
+    slashMenuEl.style.display = 'block';
+    slashMenuEl.querySelectorAll('.slash-item').forEach(item => {
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        applySlashCommand(item.getAttribute('data-cmd'));
+      });
+    });
+  }
+
+  function hideSlashMenu() {
+    if (slashMenuEl) slashMenuEl.style.display = 'none';
+    slashMatches = [];
+    slashSelected = 0;
+  }
+
+  function applySlashCommand(cmd) {
+    hideSlashMenu();
+    inputEl.value = cmd;
+    if (cmd === '/hunt') {
+      inputEl.value = '/hunt ';
+      inputEl.focus();
+      return;
+    }
+    sendMessage();
+  }
+
   // ── Event Wiring ───────────────────────────────────────────────────
 
-  // Send message
-  inputEl.addEventListener('input', autoResize);
+  // Send message + draft persistence + slash menu
+  inputEl.addEventListener('input', () => {
+    autoResize();
+    try { localStorage.setItem('lola-draft', inputEl.value); } catch {}
+    updateSlashMenu();
+  });
+  inputEl.addEventListener('blur', () => setTimeout(hideSlashMenu, 150));
   inputEl.addEventListener('keydown', (e) => {
+    // Slash menu navigation
+    if (slashMatches.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        slashSelected = (slashSelected + 1) % slashMatches.length;
+        updateSlashMenu();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        slashSelected = (slashSelected - 1 + slashMatches.length) % slashMatches.length;
+        updateSlashMenu();
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        applySlashCommand(slashMatches[slashSelected].cmd);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        hideSlashMenu();
+        return;
+      }
+    }
+
+    // Input history (↑/↓ when caret at edges)
+    if (e.key === 'ArrowUp' && inputHistory.length > 0 && inputEl.selectionStart === 0 && inputEl.selectionEnd === 0) {
+      e.preventDefault();
+      if (inputHistoryPos === -1) {
+        inputHistoryDraft = inputEl.value;
+        inputHistoryPos = inputHistory.length - 1;
+      } else if (inputHistoryPos > 0) {
+        inputHistoryPos--;
+      }
+      inputEl.value = inputHistory[inputHistoryPos];
+      autoResize();
+      return;
+    }
+    if (e.key === 'ArrowDown' && inputHistoryPos !== -1 && inputEl.selectionStart === inputEl.value.length) {
+      e.preventDefault();
+      if (inputHistoryPos < inputHistory.length - 1) {
+        inputHistoryPos++;
+        inputEl.value = inputHistory[inputHistoryPos];
+      } else {
+        inputHistoryPos = -1;
+        inputEl.value = inputHistoryDraft;
+      }
+      autoResize();
+      return;
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      hideSlashMenu();
       sendMessage();
     }
   });
   sendBtn.addEventListener('click', sendMessage);
+
+  // ── Theme toggle ──────────────────────────────────────────────────
+  const themeToggle = $('#theme-toggle');
+  function applyTheme(theme) {
+    document.body.classList.toggle('theme-light', theme === 'light');
+    if (themeToggle) themeToggle.textContent = theme === 'light' ? '\u263E' : '\u263C';
+    try { localStorage.setItem('lola-theme', theme); } catch {}
+  }
+  applyTheme(localStorage.getItem('lola-theme') || 'dark');
+  if (themeToggle) {
+    themeToggle.addEventListener('click', () => {
+      applyTheme(document.body.classList.contains('theme-light') ? 'dark' : 'light');
+    });
+  }
+
+  // ── Titlebar chat actions ──────────────────────────────────────────
+  const exportBtn = $('#export-chat');
+  if (exportBtn) exportBtn.addEventListener('click', exportChat);
+  const clearBtn = $('#clear-chat');
+  if (clearBtn) clearBtn.addEventListener('click', clearChat);
+
+  // ── Watch controls: pup search, scent filters, recall all ───────────────
+  const pupSearchEl = $('#pup-search');
+  if (pupSearchEl) {
+    pupSearchEl.addEventListener('input', () => {
+      pupSearchQuery = pupSearchEl.value.trim();
+      refreshWatch();
+    });
+  }
+
+  $$('#scent-filter-tabs .scent-filter-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      scentFilter = tab.getAttribute('data-filter');
+      $$('#scent-filter-tabs .scent-filter-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      refreshWatch();
+    });
+  });
+
+  const btnRecallAll = $('#btn-recall-all');
+  if (btnRecallAll) {
+    btnRecallAll.addEventListener('click', async () => {
+      const res = await window.lola.listPups();
+      if (!res.ok) return;
+      const hunting = res.data.filter(p => p.status === 'hunting' || p.status === 'howling');
+      if (hunting.length === 0) {
+        toast('No hunting pups to recall', 'warning');
+        return;
+      }
+      for (const pup of hunting) {
+        try { await window.lola.recall(pup.id); } catch {}
+      }
+      toast(`Recalled ${hunting.length} pup(s)`, 'success');
+      addActivity('\uD83D\uDCE3', `Recalled ${hunting.length} pup(s)`);
+      refreshWatch();
+    });
+  }
 
   // View toggle button
   if (viewToggle) {
@@ -1912,13 +2427,22 @@
     }
   });
 
-  // ── Auto-refresh ───────────────────────────────────────────────────
+  // ── Auto-refresh (paused while window is hidden) ───────────────────
   refreshTimer = setInterval(() => {
-    if (currentView === 'watch') refreshWatch();
+    if (!document.hidden && currentView === 'watch') refreshWatch();
   }, 3000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && currentView === 'watch') refreshWatch();
+  });
 
   // ── Init ───────────────────────────────────────────────────────────
   setStatus('ready');
+  restoreChatHistory();
+  try {
+    const draft = localStorage.getItem('lola-draft');
+    if (draft) { inputEl.value = draft; autoResize(); }
+  } catch {}
   inputEl.focus();
 
   // Initial watch data load (background)
