@@ -115,6 +115,34 @@ test('clear chat mid-stream stays empty after relaunch', async () => {
   await expect(page.locator('#welcome')).toBeVisible();
 });
 
+test('clear mid-stream then immediately send new message: no ghost "Done", new reply streams', async () => {
+  const input = page.locator('#prompt-input');
+  await input.fill('first message');
+  await page.locator('#send-btn').click();
+  await expect(page.locator('#messages .message.user').last()).toContainText('first message', { timeout: 5000 });
+
+  // Clear while streaming, then immediately send a new message.
+  await page.locator('#clear-chat').click();
+  await input.fill('second message');
+  await page.locator('#send-btn').click();
+  await expect(page.locator('#messages .message.user').last()).toContainText('second message', { timeout: 5000 });
+
+  // Wait for the new generation to complete.
+  await expect(page.locator('#send-btn')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#stop-btn')).toBeHidden({ timeout: 60000 });
+  await page.waitForTimeout(1000);
+
+  // The stale/cancelled query must NOT inject a ghost "Done. (No output returned)".
+  const bodyText = await page.locator('#messages').innerText();
+  expect(bodyText).not.toContain('Done. (No output returned)');
+
+  // Exactly one user message ('second message') should remain; 'first message' was cleared.
+  await expect(page.locator('#messages .message.user')).toHaveCount(1);
+  await expect(page.locator('#messages .message.user')).toContainText('second message');
+  // The new query should have produced a lola reply.
+  await expect(page.locator('#messages .message.lola')).not.toHaveCount(0);
+});
+
 test('clear chat via /clear slash command', async () => {
   await sendUserMessage('another message');
   await page.waitForTimeout(500);
